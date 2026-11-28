@@ -267,7 +267,17 @@
 
     // Top navigation: Cancel / title / Done.
     UIButton *cancel = [self button:@"Cancel" frame:CGRectMake(14, 42, 76, 38) action:@selector(dismissCustomize)];
-    cancel.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    cancel.backgroundColor = UIColor.clearColor;
+    UIVisualEffectView *cancelGlass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+    cancelGlass.frame = cancel.bounds;
+    cancelGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    cancelGlass.userInteractionEnabled = NO;
+    cancelGlass.layer.cornerRadius = 19;
+    cancelGlass.clipsToBounds = YES;
+    [cancel insertSubview:cancelGlass atIndex:0];
+    cancel.layer.cornerRadius = 19;
+    cancel.layer.borderWidth = 1;
+    cancel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.28].CGColor;
     [editor addSubview:cancel];
 
     UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(92, 42, width-184, 38)];
@@ -278,16 +288,26 @@
     [editor addSubview:heading];
 
     UIButton *done = [self button:@"Done" frame:CGRectMake(width-90, 42, 76, 38) action:@selector(dismissCustomize)];
-    done.backgroundColor = [UIColor colorWithWhite:1 alpha:0.22];
+    done.backgroundColor = UIColor.clearColor;
+    UIVisualEffectView *doneGlass = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+    doneGlass.frame = done.bounds;
+    doneGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    doneGlass.userInteractionEnabled = NO;
+    doneGlass.layer.cornerRadius = 19;
+    doneGlass.clipsToBounds = YES;
+    [done insertSubview:doneGlass atIndex:0];
+    done.layer.cornerRadius = 19;
+    done.layer.borderWidth = 1;
+    done.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.28].CGColor;
     [editor addSubview:done];
 
     // Lock Screen preview.
-    CGFloat previewW = width - 58;
-    CGFloat previewH = MIN(height * 0.57, previewW * 1.48);
-    CGFloat previewY = 96;
-    UIView *preview = [[UIView alloc] initWithFrame:CGRectMake((width-previewW)/2, previewY, previewW, previewH)];
+    CGFloat previewW = width - 24;
+    CGFloat previewY = 88;
+    CGFloat previewH = MAX(300, height - previewY - 88);
+    UIView *preview = [[UIView alloc] initWithFrame:CGRectMake(12, previewY, previewW, previewH)];
     preview.backgroundColor = UIColor.blackColor;
-    preview.layer.cornerRadius = 27;
+    preview.layer.cornerRadius = 22;
     preview.clipsToBounds = YES;
     preview.layer.borderWidth = 1;
     preview.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
@@ -352,13 +372,6 @@
     bottomHint.font = [UIFont systemFontOfSize:18];
     [preview addSubview:bottomHint];
     [editor addSubview:preview];
-
-    UILabel *instruction = [[UILabel alloc] initWithFrame:CGRectMake(20, CGRectGetMaxY(preview.frame)+10, width-40, 24)];
-    instruction.text = @"Tap the clock to change its font and color";
-    instruction.textAlignment = NSTextAlignmentCenter;
-    instruction.textColor = [UIColor colorWithWhite:1 alpha:0.72];
-    instruction.font = [UIFont systemFontOfSize:12];
-    [editor addSubview:instruction];
 
     UIButton *wallpaper = [self button:@"Wallpaper" frame:CGRectMake(22, height-76, (width-58)/2, 42) action:@selector(showWallpaperNotice)];
     UIButton *lockScreen = [self button:@"Lock Screen" frame:CGRectMake(36+(width-58)/2, height-76, (width-58)/2, 42) action:@selector(showWidgetNotice)];
