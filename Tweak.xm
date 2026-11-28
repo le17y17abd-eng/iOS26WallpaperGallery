@@ -35,8 +35,39 @@
         _host = host;
         _page = 0;
         _customImages = [NSMutableArray array];
+        [self loadSavedCustomImages];
     }
     return self;
+}
+
+- (NSString *)customImagesDirectory {
+    NSString *library = NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject;
+    return [library stringByAppendingPathComponent:@"iOS26WallpaperGallery/CustomWallpapers"];
+}
+
+- (void)loadSavedCustomImages {
+    NSString *directory = [self customImagesDirectory];
+    for (NSInteger index = 0; index < 100; index++) {
+        NSString *path = [directory stringByAppendingPathComponent:[NSString stringWithFormat:@"wallpaper-%ld.png", (long)index]];
+        UIImage *image = [UIImage imageWithContentsOfFile:path];
+        if (!image) break;
+        [self.customImages addObject:image];
+    }
+}
+
+- (BOOL)saveCustomImage:(UIImage *)image {
+    if (!image) return NO;
+    NSString *directory = [self customImagesDirectory];
+    NSError *error = nil;
+    [[NSFileManager defaultManager] createDirectoryAtPath:directory
+                              withIntermediateDirectories:YES
+                                               attributes:nil
+                                                    error:&error];
+    if (error) return NO;
+    NSString *path = [directory stringByAppendingPathComponent:
+                      [NSString stringWithFormat:@"wallpaper-%lu.png", (unsigned long)self.customImages.count]];
+    NSData *data = UIImagePNGRepresentation(image);
+    return data && [data writeToFile:path options:NSDataWritingAtomic error:&error] && !error;
 }
 
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gesture {
@@ -347,9 +378,12 @@
         if (![object isKindOfClass:UIImage.class] || error) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!self.overlay) return;
-            [self.customImages addObject:(UIImage *)object];
+            UIImage *pickedImage = (UIImage *)object;
+            BOOL saved = [self saveCustomImage:pickedImage];
+            [self.customImages addObject:pickedImage];
             self.page = [self numberOfWallpapers]-1;
             [self rebuildCarousel];
+            if (!saved) [self showWallpaperApplyNotice:@"أضيفت الصورة مؤقتاً، لكن تعذر حفظها"];
         });
     }];
 }
