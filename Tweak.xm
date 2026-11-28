@@ -1,14 +1,16 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-@interface WPGalleryController : NSObject
+@interface WPGalleryController : NSObject <UIScrollViewDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property (nonatomic, weak) UIViewController *host;
 @property (nonatomic, strong) UIView *overlay;
-@property (nonatomic, strong) UIView *previewCard;
-@property (nonatomic, strong) UILabel *pageLabel;
+@property (nonatomic, strong) UIScrollView *carousel;
+@property (nonatomic, strong) UIPageControl *pageControl;
 @property (nonatomic, strong) UIView *customizePanel;
 @property (nonatomic, strong) UILabel *clockLabel;
+@property (nonatomic, strong) NSMutableArray<UIImage *> *customImages;
 @property (nonatomic) NSInteger page;
+@property (nonatomic) BOOL isPickingImage;
 - (instancetype)initWithHost:(UIViewController *)host;
 - (void)showGallery;
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gesture;
@@ -22,106 +24,13 @@
     if (self) {
         _host = host;
         _page = 0;
+        _customImages = [NSMutableArray array];
     }
     return self;
 }
 
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state == UIGestureRecognizerStateBegan) [self showGallery];
-}
-
-- (void)showGallery {
-    if (self.overlay || !self.host.isViewLoaded) return;
-
-    UIView *root = self.host.view;
-    CGRect bounds = root.bounds;
-    UIView *panel = [[UIView alloc] initWithFrame:bounds];
-    panel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    panel.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.97];
-    panel.alpha = 0;
-
-    UIBlurEffect *effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
-    UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:effect];
-    blur.frame = panel.bounds;
-    blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [panel addSubview:blur];
-
-    CGFloat width = CGRectGetWidth(bounds);
-    UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(22, 58, width - 44, 38)];
-    heading.text = @"الخلفيات";
-    heading.textColor = UIColor.whiteColor;
-    heading.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
-    [panel addSubview:heading];
-
-    UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(23, 98, width - 46, 24)];
-    hint.text = @"اختر خلفية لمعاينتها";
-    hint.textColor = [UIColor colorWithWhite:1 alpha:0.7];
-    hint.font = [UIFont systemFontOfSize:13];
-    [panel addSubview:hint];
-
-    CGFloat cardWidth = width - 60;
-    CGFloat cardHeight = CGRectGetHeight(bounds) - 165;
-    CGFloat cardY = 24;
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake((width-cardWidth)/2, cardY, cardWidth, cardHeight)];
-    card.layer.cornerRadius = 27;
-    card.clipsToBounds = YES;
-    card.layer.borderWidth = 1;
-    card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
-
-    CAGradientLayer *gradient = [CAGradientLayer layer];
-    gradient.frame = card.bounds;
-    gradient.colors = [self colorsForPage:0];
-    gradient.startPoint = CGPointMake(0.1, 0);
-    gradient.endPoint = CGPointMake(0.9, 1);
-    [card.layer addSublayer:gradient];
-
-    UILabel *clock = [[UILabel alloc] initWithFrame:CGRectMake(0, cardHeight * 0.27, cardWidth, 82)];
-    clock.text = @"9:41";
-    clock.textAlignment = NSTextAlignmentCenter;
-    clock.textColor = [UIColor colorWithWhite:1 alpha:0.95];
-    clock.font = [UIFont systemFontOfSize:65 weight:UIFontWeightThin];
-    [card addSubview:clock];
-    self.clockLabel = clock;
-
-    UILabel *date = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(clock.frame), cardWidth, 26)];
-    date.text = @"الثلاثاء، 28 نوفمبر";
-    date.textAlignment = NSTextAlignmentCenter;
-    date.textColor = UIColor.whiteColor;
-    date.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    [card addSubview:date];
-    [panel addSubview:card];
-    self.previewCard = card;
-
-    UISwipeGestureRecognizer *swipeLeft = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(nextPage)];
-    swipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
-    swipeLeft.cancelsTouchesInView = NO;
-    [card addGestureRecognizer:swipeLeft];
-
-    UISwipeGestureRecognizer *swipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(previousPage)];
-    swipeRight.direction = UISwipeGestureRecognizerDirectionRight;
-    swipeRight.cancelsTouchesInView = NO;
-    [card addGestureRecognizer:swipeRight];
-
-    CGFloat controlsY = CGRectGetMaxY(card.frame) + 3;
-    self.pageLabel = [[UILabel alloc] initWithFrame:CGRectMake(22, controlsY, width - 44, 20)];
-    self.pageLabel.text = @"1 من 3";
-    self.pageLabel.textAlignment = NSTextAlignmentCenter;
-    self.pageLabel.textColor = [UIColor colorWithWhite:1 alpha:0.7];
-    self.pageLabel.font = [UIFont systemFontOfSize:12];
-    [panel addSubview:self.pageLabel];
-
-    CGFloat bottomY = CGRectGetHeight(bounds) - 58;
-    CGFloat bottomHalf = (width - 58) / 2;
-    UIButton *customize = [self button:@"تخصيص" frame:CGRectMake(22, bottomY, bottomHalf, 42) action:@selector(showCustomizeInfo)];
-    customize.backgroundColor = [UIColor colorWithWhite:1 alpha:0.23];
-    [panel addSubview:customize];
-
-    UIButton *close = [self button:@"إغلاق" frame:CGRectMake(width/2 + 7, bottomY, bottomHalf, 42) action:@selector(hideGallery)];
-    [panel addSubview:close];
-
-    self.overlay = panel;
-    [root addSubview:panel];
-    [UIView animateWithDuration:0.2 animations:^{ panel.alpha = 1; }];
 }
 
 - (NSArray *)colorsForPage:(NSInteger)page {
@@ -142,10 +51,128 @@
     ];
 }
 
+- (NSInteger)numberOfWallpapers {
+    return 3 + self.customImages.count;
+}
+
+- (UIView *)wallpaperCardAtIndex:(NSInteger)index width:(CGFloat)width height:(CGFloat)height {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake((CGRectGetWidth(self.overlay.bounds)-width)/2 + index*CGRectGetWidth(self.overlay.bounds), 0, width, height)];
+    card.backgroundColor = UIColor.blackColor;
+    card.layer.cornerRadius = 25;
+    card.clipsToBounds = YES;
+    card.layer.borderWidth = 1;
+    card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+
+    if (index >= 3 && index - 3 < self.customImages.count) {
+        UIImageView *photo = [[UIImageView alloc] initWithFrame:card.bounds];
+        photo.image = self.customImages[index - 3];
+        photo.contentMode = UIViewContentModeScaleAspectFill;
+        photo.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [card addSubview:photo];
+    } else {
+        CAGradientLayer *gradient = [CAGradientLayer layer];
+        gradient.frame = card.bounds;
+        gradient.colors = [self colorsForPage:index % 3];
+        gradient.startPoint = CGPointMake(0.1, 0);
+        gradient.endPoint = CGPointMake(0.9, 1);
+        [card.layer addSublayer:gradient];
+    }
+
+    UILabel *date = [[UILabel alloc] initWithFrame:CGRectMake(8, height*0.205, width-16, 24)];
+    date.text = @"الثلاثاء، 28 نوفمبر";
+    date.textAlignment = NSTextAlignmentCenter;
+    date.textColor = [UIColor colorWithWhite:1 alpha:0.95];
+    date.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    [card addSubview:date];
+
+    UILabel *clock = [[UILabel alloc] initWithFrame:CGRectMake(0, height*0.245, width, 86)];
+    clock.text = @"9:41";
+    clock.textAlignment = NSTextAlignmentCenter;
+    clock.textColor = UIColor.whiteColor;
+    clock.font = [UIFont systemFontOfSize:66 weight:UIFontWeightThin];
+    [card addSubview:clock];
+    if (index == self.page) self.clockLabel = clock;
+
+    UIButton *focus = [UIButton buttonWithType:UIButtonTypeSystem];
+    focus.frame = CGRectMake((width-112)/2, height-55, 112, 30);
+    focus.layer.cornerRadius = 15;
+    focus.backgroundColor = [UIColor colorWithWhite:0 alpha:0.20];
+    [focus setTitle:@"◉ التركيز" forState:UIControlStateNormal];
+    [focus setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    focus.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    [focus addTarget:self action:@selector(showFocusOptions) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:focus];
+
+    return card;
+}
+
+- (void)showGallery {
+    if (self.overlay || !self.host.isViewLoaded) return;
+    UIView *root = self.host.view;
+    CGRect bounds = root.bounds;
+
+    UIView *panel = [[UIView alloc] initWithFrame:bounds];
+    panel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    panel.backgroundColor = [UIColor colorWithWhite:0.015 alpha:0.96];
+    panel.alpha = 0;
+
+    UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
+    blur.frame = panel.bounds;
+    blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [panel addSubview:blur];
+    self.overlay = panel;
+
+    CGFloat screenW = CGRectGetWidth(bounds);
+    CGFloat screenH = CGRectGetHeight(bounds);
+    CGFloat cardW = screenW * 0.74;
+    CGFloat cardH = MIN(screenH * 0.70, 505);
+    CGFloat cardY = MAX(52, (screenH-cardH)/2 - 22);
+
+    UIScrollView *carousel = [[UIScrollView alloc] initWithFrame:CGRectMake(0, cardY, screenW, cardH)];
+    carousel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    carousel.pagingEnabled = YES;
+    carousel.showsHorizontalScrollIndicator = NO;
+    carousel.clipsToBounds = YES;
+    carousel.delegate = self;
+    carousel.contentSize = CGSizeMake(screenW * [self numberOfWallpapers], cardH);
+    self.carousel = carousel;
+    [panel addSubview:carousel];
+
+    for (NSInteger i = 0; i < [self numberOfWallpapers]; i++) {
+        UIView *card = [self wallpaperCardAtIndex:i width:cardW height:cardH];
+        [carousel addSubview:card];
+    }
+    carousel.contentOffset = CGPointMake(self.page * screenW, 0);
+
+    UIPageControl *dots = [[UIPageControl alloc] initWithFrame:CGRectMake(20, CGRectGetMaxY(carousel.frame)+4, screenW-40, 22)];
+    dots.numberOfPages = [self numberOfWallpapers];
+    dots.currentPage = self.page;
+    dots.currentPageIndicatorTintColor = UIColor.whiteColor;
+    dots.pageIndicatorTintColor = [UIColor colorWithWhite:1 alpha:0.32];
+    [dots addTarget:self action:@selector(pageDotChanged:) forControlEvents:UIControlEventValueChanged];
+    self.pageControl = dots;
+    [panel addSubview:dots];
+
+    CGFloat bottomY = screenH - 62;
+    UIButton *customize = [self button:@"Customize" frame:CGRectMake(24, bottomY, 145, 42) action:@selector(showCustomize)];
+    customize.layer.cornerRadius = 21;
+    customize.backgroundColor = [UIColor colorWithWhite:1 alpha:0.20];
+    [panel addSubview:customize];
+
+    UIButton *add = [self button:@"＋" frame:CGRectMake(181, bottomY, 46, 42) action:@selector(addWallpaper)];
+    add.titleLabel.font = [UIFont systemFontOfSize:26 weight:UIFontWeightLight];
+    add.layer.cornerRadius = 21;
+    add.backgroundColor = [UIColor colorWithWhite:1 alpha:0.20];
+    [panel addSubview:add];
+
+    [root addSubview:panel];
+    [UIView animateWithDuration:0.22 animations:^{ panel.alpha = 1; }];
+}
+
 - (UIButton *)button:(NSString *)title frame:(CGRect)frame action:(SEL)action {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.frame = frame;
-    button.layer.cornerRadius = 17;
+    button.layer.cornerRadius = 16;
     button.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14];
     [button setTitle:title forState:UIControlStateNormal];
     [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
@@ -154,57 +181,98 @@
     return button;
 }
 
-- (void)previousPage {
-    self.page = (self.page + 2) % 3;
-    [self updatePage];
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
+    [self updateCurrentPage];
 }
 
-- (void)nextPage {
-    self.page = (self.page + 1) % 3;
-    [self updatePage];
+- (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scrollView {
+    [self updateCurrentPage];
 }
 
-- (void)updatePage {
-    CAGradientLayer *gradient = (CAGradientLayer *)self.previewCard.layer.sublayers.firstObject;
-    if ([gradient isKindOfClass:[CAGradientLayer class]]) {
-        gradient.colors = [self colorsForPage:self.page];
+- (void)updateCurrentPage {
+    CGFloat width = CGRectGetWidth(self.carousel.bounds);
+    if (width <= 0) return;
+    self.page = (NSInteger)round(self.carousel.contentOffset.x / width);
+    self.page = MAX(0, MIN(self.page, [self numberOfWallpapers]-1));
+    self.pageControl.currentPage = self.page;
+    self.clockLabel = nil;
+}
+
+- (void)pageDotChanged:(UIPageControl *)sender {
+    [self.carousel setContentOffset:CGPointMake(sender.currentPage * CGRectGetWidth(self.carousel.bounds), 0) animated:YES];
+}
+
+- (void)addWallpaper {
+    if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypePhotoLibrary]) return;
+    UIImagePickerController *picker = [[UIImagePickerController alloc] init];
+    picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
+    picker.delegate = self;
+    self.isPickingImage = YES;
+    [self.host presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey,id> *)info {
+    UIImage *image = info[UIImagePickerControllerOriginalImage];
+    [picker dismissViewControllerAnimated:YES completion:^{
+        self.isPickingImage = NO;
+        if (image) {
+            [self.customImages addObject:image];
+            self.page = [self numberOfWallpapers]-1;
+            [self rebuildCarousel];
+        }
+    }];
+}
+
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
+    [picker dismissViewControllerAnimated:YES completion:^{ self.isPickingImage = NO; }];
+}
+
+- (void)rebuildCarousel {
+    if (!self.overlay) return;
+    CGFloat screenW = CGRectGetWidth(self.overlay.bounds);
+    CGFloat cardW = screenW * 0.74;
+    CGFloat cardH = CGRectGetHeight(self.carousel.bounds);
+    for (UIView *view in self.carousel.subviews) [view removeFromSuperview];
+    self.carousel.contentSize = CGSizeMake(screenW * [self numberOfWallpapers], cardH);
+    for (NSInteger i = 0; i < [self numberOfWallpapers]; i++) {
+        [self.carousel addSubview:[self wallpaperCardAtIndex:i width:cardW height:cardH]];
     }
-    NSArray *names = @[@"الأزرق البنفسجي", @"الغروب", @"الزمردي"];
-    self.pageLabel.text = [NSString stringWithFormat:@"%ld من 3 — %@", (long)self.page + 1, names[self.page]];
+    self.pageControl.numberOfPages = [self numberOfWallpapers];
+    self.pageControl.currentPage = self.page;
+    [self.carousel setContentOffset:CGPointMake(self.page * screenW, 0) animated:NO];
 }
 
-- (void)showCustomizeInfo {
+- (void)showCustomize {
     if (!self.overlay || self.customizePanel) return;
-
-    UIView *sheet = [[UIView alloc] initWithFrame:CGRectMake(24, 0, self.overlay.bounds.size.width - 48, 190)];
-    sheet.center = CGPointMake(CGRectGetMidX(self.overlay.bounds), CGRectGetMidY(self.overlay.bounds));
-    sheet.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
-    sheet.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.98];
-    sheet.layer.cornerRadius = 24;
+    CGFloat width = CGRectGetWidth(self.overlay.bounds);
+    CGFloat height = CGRectGetHeight(self.overlay.bounds);
+    UIView *sheet = [[UIView alloc] initWithFrame:CGRectMake(20, 0, width-40, 220)];
+    sheet.center = CGPointMake(width/2, height/2);
+    sheet.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.97];
+    sheet.layer.cornerRadius = 25;
     sheet.layer.borderWidth = 1;
     sheet.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
 
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 22, sheet.bounds.size.width - 32, 30)];
-    title.text = @"تخصيص الخلفية";
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 18, sheet.bounds.size.width-32, 30)];
+    title.text = @"Customize Lock Screen";
     title.textAlignment = NSTextAlignmentCenter;
     title.textColor = UIColor.whiteColor;
-    title.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    title.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
     [sheet addSubview:title];
 
-    UILabel *message = [[UILabel alloc] initWithFrame:CGRectMake(18, 58, sheet.bounds.size.width - 36, 28)];
-    message.text = @"نمط الساعة في المعاينة";
-    message.textAlignment = NSTextAlignmentCenter;
-    message.textColor = [UIColor colorWithWhite:1 alpha:0.78];
-    message.font = [UIFont systemFontOfSize:14];
-    [sheet addSubview:message];
+    UILabel *fontTitle = [[UILabel alloc] initWithFrame:CGRectMake(18, 57, sheet.bounds.size.width-36, 22)];
+    fontTitle.text = @"Clock Style";
+    fontTitle.textColor = [UIColor colorWithWhite:1 alpha:0.8];
+    fontTitle.font = [UIFont systemFontOfSize:13];
+    [sheet addSubview:fontTitle];
 
-    UIButton *thin = [self button:@"رفيع" frame:CGRectMake(18, 94, (sheet.bounds.size.width - 48)/2, 40) action:@selector(setThinClock)];
-    UIButton *bold = [self button:@"عريض" frame:CGRectMake(30 + (sheet.bounds.size.width - 48)/2, 94, (sheet.bounds.size.width - 48)/2, 40) action:@selector(setBoldClock)];
+    UIButton *thin = [self button:@"Thin" frame:CGRectMake(18, 86, (sheet.bounds.size.width-48)/2, 42) action:@selector(setThinClock)];
+    UIButton *bold = [self button:@"Bold" frame:CGRectMake(30+(sheet.bounds.size.width-48)/2, 86, (sheet.bounds.size.width-48)/2, 42) action:@selector(setBoldClock)];
     [sheet addSubview:thin];
     [sheet addSubview:bold];
 
-    UIButton *done = [self button:@"تم" frame:CGRectMake(18, 144, sheet.bounds.size.width - 36, 34) action:@selector(dismissCustomizeInfo)];
-    done.backgroundColor = [UIColor colorWithWhite:1 alpha:0.20];
+    UIButton *done = [self button:@"Done" frame:CGRectMake(18, 157, sheet.bounds.size.width-36, 42) action:@selector(dismissCustomize)];
+    done.backgroundColor = [UIColor colorWithWhite:1 alpha:0.22];
     [sheet addSubview:done];
 
     self.customizePanel = sheet;
@@ -213,32 +281,51 @@
     [UIView animateWithDuration:0.18 animations:^{ sheet.alpha = 1; }];
 }
 
+- (void)showFocusOptions {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Focus" message:@"اختيار وضع التركيز" preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSString *name in @[@"عدم الإزعاج", @"شخصي", @"العمل", @"إلغاء"]) {
+        UIAlertActionStyle style = [name isEqualToString:@"إلغاء"] ? UIAlertActionStyleCancel : UIAlertActionStyleDefault;
+        [alert addAction:[UIAlertAction actionWithTitle:name style:style handler:nil]];
+    }
+    [self.host presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)setThinClock {
-    self.clockLabel.font = [UIFont systemFontOfSize:65 weight:UIFontWeightThin];
+    for (UIView *view in self.carousel.subviews) {
+        for (UIView *sub in view.subviews) {
+            if ([sub isKindOfClass:[UILabel class]] && [((UILabel *)sub).text isEqualToString:@"9:41"]) {
+                ((UILabel *)sub).font = [UIFont systemFontOfSize:66 weight:UIFontWeightThin];
+            }
+        }
+    }
 }
 
 - (void)setBoldClock {
-    self.clockLabel.font = [UIFont systemFontOfSize:65 weight:UIFontWeightMedium];
+    for (UIView *view in self.carousel.subviews) {
+        for (UIView *sub in view.subviews) {
+            if ([sub isKindOfClass:[UILabel class]] && [((UILabel *)sub).text isEqualToString:@"9:41"]) {
+                ((UILabel *)sub).font = [UIFont systemFontOfSize:66 weight:UIFontWeightMedium];
+            }
+        }
+    }
 }
 
-- (void)dismissCustomizeInfo {
+- (void)dismissCustomize {
     UIView *sheet = self.customizePanel;
-    if (!sheet) return;
     self.customizePanel = nil;
-    [UIView animateWithDuration:0.15 animations:^{ sheet.alpha = 0; }
-                     completion:^(BOOL finished) { [sheet removeFromSuperview]; }];
+    [UIView animateWithDuration:0.15 animations:^{ sheet.alpha = 0; } completion:^(BOOL finished) { [sheet removeFromSuperview]; }];
 }
 
 - (void)hideGallery {
+    if (self.isPickingImage) return;
     self.customizePanel = nil;
     UIView *old = self.overlay;
     if (!old) return;
     self.overlay = nil;
-    self.previewCard = nil;
-    self.pageLabel = nil;
+    self.carousel = nil;
+    self.pageControl = nil;
     self.clockLabel = nil;
-    [UIView animateWithDuration:0.16 animations:^{ old.alpha = 0; }
-                     completion:^(BOOL finished) { [old removeFromSuperview]; }];
+    [UIView animateWithDuration:0.16 animations:^{ old.alpha = 0; } completion:^(BOOL finished) { [old removeFromSuperview]; }];
 }
 @end
 
@@ -252,8 +339,7 @@ static char kWPGalleryControllerKey;
     if (!controller) {
         controller = [[WPGalleryController alloc] initWithHost:(UIViewController *)self];
         objc_setAssociatedObject(self, &kWPGalleryControllerKey, controller, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc]
-            initWithTarget:controller action:@selector(handleLongPress:)];
+        UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:controller action:@selector(handleLongPress:)];
         press.minimumPressDuration = 0.8;
         press.cancelsTouchesInView = NO;
         [((UIViewController *)self).view addGestureRecognizer:press];
