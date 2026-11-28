@@ -67,8 +67,27 @@
     card.backgroundColor = UIColor.blackColor;
     card.layer.cornerRadius = 25;
     card.clipsToBounds = YES;
-    card.layer.borderWidth = 1;
-    card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    card.layer.borderWidth = (index == self.page) ? 3.0 : 1.0;
+    card.layer.borderColor = (index == self.page)
+        ? [UIColor colorWithWhite:1 alpha:0.95].CGColor
+        : [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    card.tag = index;
+    card.userInteractionEnabled = YES;
+
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(selectWallpaperCard:)];
+    [card addGestureRecognizer:tap];
+
+    UILabel *selectedMark = [[UILabel alloc] initWithFrame:CGRectMake(width-42, 12, 30, 30)];
+    selectedMark.tag = 26027;
+    selectedMark.text = @"✓";
+    selectedMark.textAlignment = NSTextAlignmentCenter;
+    selectedMark.textColor = UIColor.whiteColor;
+    selectedMark.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    selectedMark.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.72];
+    selectedMark.layer.cornerRadius = 15;
+    selectedMark.clipsToBounds = YES;
+    selectedMark.hidden = (index != self.page);
+    [card addSubview:selectedMark];
 
     if (index >= 3 && index - 3 < self.customImages.count) {
         UIImageView *photo = [[UIImageView alloc] initWithFrame:card.bounds];
@@ -202,6 +221,32 @@
     self.page = MAX(0, MIN(self.page, [self numberOfWallpapers]-1));
     self.pageControl.currentPage = self.page;
     self.clockLabel = nil;
+    [self updateWallpaperSelectionAppearance];
+}
+
+- (void)selectWallpaperCard:(UITapGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateEnded) return;
+    UIView *card = gesture.view;
+    if (!card || card.tag < 0 || card.tag >= [self numberOfWallpapers]) return;
+
+    self.page = card.tag;
+    self.pageControl.currentPage = self.page;
+    CGFloat stride = CGRectGetWidth(self.carousel.bounds) * 0.78;
+    [self.carousel setContentOffset:CGPointMake(self.page * stride, 0) animated:YES];
+    [self updateWallpaperSelectionAppearance];
+}
+
+- (void)updateWallpaperSelectionAppearance {
+    for (UIView *card in self.carousel.subviews) {
+        if (![card isKindOfClass:[UIView class]] || card.tag < 0 || card.tag >= [self numberOfWallpapers]) continue;
+        BOOL selected = (card.tag == self.page);
+        card.layer.borderWidth = selected ? 3.0 : 1.0;
+        card.layer.borderColor = selected
+            ? [UIColor colorWithWhite:1 alpha:0.95].CGColor
+            : [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+        UIView *mark = [card viewWithTag:26027];
+        mark.hidden = !selected;
+    }
 }
 
 - (void)pageDotChanged:(UIPageControl *)sender {
