@@ -59,9 +59,9 @@
     hint.font = [UIFont systemFontOfSize:13];
     [panel addSubview:hint];
 
-    CGFloat cardWidth = width - 44;
-    CGFloat cardHeight = MIN(410, CGRectGetHeight(bounds) * 0.60);
-    CGFloat cardY = 116;
+    CGFloat cardWidth = width - 60;
+    CGFloat cardHeight = CGRectGetHeight(bounds) - 165;
+    CGFloat cardY = 24;
     UIView *card = [[UIView alloc] initWithFrame:CGRectMake((width-cardWidth)/2, cardY, cardWidth, cardHeight)];
     card.layer.cornerRadius = 27;
     card.clipsToBounds = YES;
@@ -92,14 +92,18 @@
     [panel addSubview:card];
     self.previewCard = card;
 
-    CGFloat controlsY = CGRectGetMaxY(card.frame) + 10;
-    CGFloat half = (width - 58) / 2;
-    UIButton *previous = [self button:@"السابق" frame:CGRectMake(22, controlsY, half, 44) action:@selector(previousPage)];
-    UIButton *next = [self button:@"التالي" frame:CGRectMake(width/2 + 7, controlsY, half, 44) action:@selector(nextPage)];
-    [panel addSubview:previous];
-    [panel addSubview:next];
+    UISwipeGestureRecognizer *swipeLeft = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(nextPage)];
+    swipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
+    swipeLeft.cancelsTouchesInView = NO;
+    [card addGestureRecognizer:swipeLeft];
 
-    self.pageLabel = [[UILabel alloc] initWithFrame:CGRectMake(22, controlsY + 49, width - 44, 24)];
+    UISwipeGestureRecognizer *swipeRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(previousPage)];
+    swipeRight.direction = UISwipeGestureRecognizerDirectionRight;
+    swipeRight.cancelsTouchesInView = NO;
+    [card addGestureRecognizer:swipeRight];
+
+    CGFloat controlsY = CGRectGetMaxY(card.frame) + 3;
+    self.pageLabel = [[UILabel alloc] initWithFrame:CGRectMake(22, controlsY, width - 44, 20)];
     self.pageLabel.text = @"1 من 3";
     self.pageLabel.textAlignment = NSTextAlignmentCenter;
     self.pageLabel.textColor = [UIColor colorWithWhite:1 alpha:0.7];
