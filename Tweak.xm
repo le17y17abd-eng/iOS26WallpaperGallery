@@ -197,7 +197,7 @@ static char kWPGalleryControllerKey;
             initWithTarget:controller action:@selector(handleLongPress:)];
         press.minimumPressDuration = 0.8;
         press.cancelsTouchesInView = NO;
-        [(UIViewController *)self.view addGestureRecognizer:press];
+        [((UIViewController *)self).view addGestureRecognizer:press];
         objc_setAssociatedObject(self, "WPGalleryLongPress", press, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
