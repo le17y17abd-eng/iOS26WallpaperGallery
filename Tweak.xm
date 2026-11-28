@@ -9,6 +9,7 @@
 @property (nonatomic) NSInteger page;
 - (instancetype)initWithHost:(UIViewController *)host;
 - (void)showGallery;
+- (void)handleLongPress:(UILongPressGestureRecognizer *)gesture;
 - (void)hideGallery;
 @end
 
@@ -21,6 +22,10 @@
         _page = 0;
     }
     return self;
+}
+
+- (void)handleLongPress:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state == UIGestureRecognizerStateBegan) [self showGallery];
 }
 
 - (void)showGallery {
@@ -189,7 +194,7 @@ static char kWPGalleryControllerKey;
         controller = [[WPGalleryController alloc] initWithHost:self];
         objc_setAssociatedObject(self, &kWPGalleryControllerKey, controller, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc]
-            initWithTarget:controller action:@selector(showGallery)];
+            initWithTarget:controller action:@selector(handleLongPress:)];
         press.minimumPressDuration = 0.8;
         press.cancelsTouchesInView = NO;
         [self.view addGestureRecognizer:press];
