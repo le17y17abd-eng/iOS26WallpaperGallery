@@ -2,6 +2,7 @@
 #import <PhotosUI/PhotosUI.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <dlfcn.h>
 
 @interface WPGalleryController : NSObject <UIScrollViewDelegate, PHPickerViewControllerDelegate>
 @property (nonatomic, weak) UIViewController *host;
@@ -228,6 +229,59 @@
     [self updateWallpaperSelectionAppearance];
 }
 
+- (UIImage *)wallpaperImageAtIndex:(NSInteger)index {
+    if (index >= 3 && index - 3 < self.customImages.count) return self.customImages[index - 3];
+
+    CGSize size = CGSizeMake(750, 1334);
+    UIGraphicsBeginImageContextWithOptions(size, YES, 1.0);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (!context) { UIGraphicsEndImageContext(); return nil; }
+
+    CAGradientLayer *gradient = [CAGradientLayer layer];
+    gradient.frame = CGRectMake(0, 0, size.width, size.height);
+    gradient.colors = [self colorsForPage:index % 3];
+    gradient.startPoint = CGPointMake(0.1, 0);
+    gradient.endPoint = CGPointMake(0.9, 1);
+    [gradient renderInContext:context];
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return image;
+}
+
+- (void)showWallpaperApplyNotice:(NSString *)message {
+    if (!self.overlay) return;
+    NSInteger tag = 26029;
+    [[self.overlay viewWithTag:tag] removeFromSuperview];
+    UILabel *notice = [[UILabel alloc] initWithFrame:CGRectMake(18, CGRectGetHeight(self.overlay.bounds)-112, CGRectGetWidth(self.overlay.bounds)-36, 42)];
+    notice.tag = tag;
+    notice.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
+    notice.text = message;
+    notice.textAlignment = NSTextAlignmentCenter;
+    notice.textColor = UIColor.whiteColor;
+    notice.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    notice.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.94];
+    notice.layer.cornerRadius = 14;
+    notice.clipsToBounds = YES;
+    [self.overlay addSubview:notice];
+    notice.alpha = 0;
+    [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 1; }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (notice.superview) [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 0; } completion:^(BOOL finished) { [notice removeFromSuperview]; }];
+    });
+}
+
+- (BOOL)applyWallpaperImageToLockScreen:(UIImage *)image {
+    if (!image.CGImage) return NO;
+    // Resolve the iOS 15 SpringBoard wallpaper IPC only if already loaded.
+    // This avoids presenting a controller from CoverSheet and avoids dlopen.
+    void *symbol = dlsym(RTLD_DEFAULT, "SBSUIWallpaperSetImageAsWallpaperForLocations");
+    if (!symbol) return NO;
+    typedef CFStringRef (*WallpaperSetter)(CGImageRef, NSInteger);
+    WallpaperSetter setter = (WallpaperSetter)symbol;
+    CFStringRef result = setter(image.CGImage, 1); // Lock Screen only
+    return result != NULL;
+}
+
 - (void)selectWallpaperCard:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateEnded) return;
     UIView *card = gesture.view;
@@ -238,6 +292,14 @@
     CGFloat stride = CGRectGetWidth(self.carousel.bounds) * 0.78;
     [self.carousel setContentOffset:CGPointMake(self.page * stride, 0) animated:YES];
     [self updateWallpaperSelectionAppearance];
+
+    UIImage *image = [self wallpaperImageAtIndex:self.page];
+    if (!image) {
+        [self showWallpaperApplyNotice:@"تعذر تجهيز هذه الخلفية"];
+        return;
+    }
+    BOOL applied = [self applyWallpaperImageToLockScreen:image];
+    [self showWallpaperApplyNotice:applied ? @"تم إرسال طلب تطبيق الخلفية لشاشة القفل" : @"خدمة تطبيق الخلفية غير متاحة على هذا النظام"];
 }
 
 - (void)updateWallpaperSelectionAppearance {
