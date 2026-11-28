@@ -9,6 +9,10 @@
 @property (nonatomic, strong) UIPageControl *pageControl;
 @property (nonatomic, strong) UIView *customizePanel;
 @property (nonatomic, strong) UILabel *clockLabel;
+@property (nonatomic, strong) UILabel *editorClockLabel;
+@property (nonatomic, strong) UIView *editorPreview;
+@property (nonatomic, strong) UIView *editorOptionsPanel;
+@property (nonatomic) CGFloat editorClockSize;
 @property (nonatomic, strong) NSMutableArray<UIImage *> *customImages;
 @property (nonatomic) NSInteger page;
 @property (nonatomic) BOOL isPickingImage;
@@ -255,41 +259,195 @@
 
 - (void)showCustomize {
     if (!self.overlay || self.customizePanel) return;
+
     CGFloat width = CGRectGetWidth(self.overlay.bounds);
     CGFloat height = CGRectGetHeight(self.overlay.bounds);
-    UIView *sheet = [[UIView alloc] initWithFrame:CGRectMake(20, 0, width-40, 220)];
-    sheet.center = CGPointMake(width/2, height/2);
-    sheet.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.97];
-    sheet.layer.cornerRadius = 25;
-    sheet.layer.borderWidth = 1;
-    sheet.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+    UIView *editor = [[UIView alloc] initWithFrame:self.overlay.bounds];
+    editor.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    editor.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.99];
+    self.customizePanel = editor;
+    self.editorClockSize = 66;
 
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 18, sheet.bounds.size.width-32, 30)];
-    title.text = @"Customize Lock Screen";
-    title.textAlignment = NSTextAlignmentCenter;
-    title.textColor = UIColor.whiteColor;
-    title.font = [UIFont systemFontOfSize:19 weight:UIFontWeightSemibold];
-    [sheet addSubview:title];
+    // Top navigation: Cancel / title / Done.
+    UIButton *cancel = [self button:@"Cancel" frame:CGRectMake(14, 42, 76, 38) action:@selector(dismissCustomize)];
+    cancel.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    [editor addSubview:cancel];
 
-    UILabel *fontTitle = [[UILabel alloc] initWithFrame:CGRectMake(18, 57, sheet.bounds.size.width-36, 22)];
-    fontTitle.text = @"Clock Style";
-    fontTitle.textColor = [UIColor colorWithWhite:1 alpha:0.8];
-    fontTitle.font = [UIFont systemFontOfSize:13];
-    [sheet addSubview:fontTitle];
+    UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(92, 42, width-184, 38)];
+    heading.text = @"Customize";
+    heading.textAlignment = NSTextAlignmentCenter;
+    heading.textColor = UIColor.whiteColor;
+    heading.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    [editor addSubview:heading];
 
-    UIButton *thin = [self button:@"Thin" frame:CGRectMake(18, 86, (sheet.bounds.size.width-48)/2, 42) action:@selector(setThinClock)];
-    UIButton *bold = [self button:@"Bold" frame:CGRectMake(30+(sheet.bounds.size.width-48)/2, 86, (sheet.bounds.size.width-48)/2, 42) action:@selector(setBoldClock)];
-    [sheet addSubview:thin];
-    [sheet addSubview:bold];
-
-    UIButton *done = [self button:@"Done" frame:CGRectMake(18, 157, sheet.bounds.size.width-36, 42) action:@selector(dismissCustomize)];
+    UIButton *done = [self button:@"Done" frame:CGRectMake(width-90, 42, 76, 38) action:@selector(dismissCustomize)];
     done.backgroundColor = [UIColor colorWithWhite:1 alpha:0.22];
-    [sheet addSubview:done];
+    [editor addSubview:done];
 
-    self.customizePanel = sheet;
-    [self.overlay addSubview:sheet];
-    sheet.alpha = 0;
-    [UIView animateWithDuration:0.18 animations:^{ sheet.alpha = 1; }];
+    // Lock Screen preview.
+    CGFloat previewW = width - 58;
+    CGFloat previewH = MIN(height * 0.57, previewW * 1.48);
+    CGFloat previewY = 96;
+    UIView *preview = [[UIView alloc] initWithFrame:CGRectMake((width-previewW)/2, previewY, previewW, previewH)];
+    preview.backgroundColor = UIColor.blackColor;
+    preview.layer.cornerRadius = 27;
+    preview.clipsToBounds = YES;
+    preview.layer.borderWidth = 1;
+    preview.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    self.editorPreview = preview;
+
+    if (self.page >= 3 && self.page-3 < self.customImages.count) {
+        UIImageView *image = [[UIImageView alloc] initWithFrame:preview.bounds];
+        image.image = self.customImages[self.page-3];
+        image.contentMode = UIViewContentModeScaleAspectFill;
+        image.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [preview addSubview:image];
+    } else {
+        CAGradientLayer *gradient = [CAGradientLayer layer];
+        gradient.frame = preview.bounds;
+        gradient.colors = [self colorsForPage:self.page % 3];
+        gradient.startPoint = CGPointMake(0.1, 0);
+        gradient.endPoint = CGPointMake(0.9, 1);
+        [preview.layer addSublayer:gradient];
+    }
+
+    UILabel *date = [[UILabel alloc] initWithFrame:CGRectMake(12, previewH*0.205, previewW-24, 24)];
+    date.text = @"Tuesday, November 28";
+    date.textAlignment = NSTextAlignmentCenter;
+    date.textColor = UIColor.whiteColor;
+    date.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    [preview addSubview:date];
+
+    UILabel *clock = [[UILabel alloc] initWithFrame:CGRectMake(0, previewH*0.245, previewW, 88)];
+    clock.text = @"9:41";
+    clock.textAlignment = NSTextAlignmentCenter;
+    clock.textColor = UIColor.whiteColor;
+    clock.font = [UIFont systemFontOfSize:self.editorClockSize weight:UIFontWeightThin];
+    clock.userInteractionEnabled = YES;
+    self.editorClockLabel = clock;
+    [preview addSubview:clock];
+
+    UIButton *clockTap = [UIButton buttonWithType:UIButtonTypeCustom];
+    clockTap.frame = CGRectMake(12, previewH*0.19, previewW-24, 112);
+    [clockTap addTarget:self action:@selector(toggleClockOptions) forControlEvents:UIControlEventTouchUpInside];
+    [preview addSubview:clockTap];
+
+    UILabel *widgetHint = [[UILabel alloc] initWithFrame:CGRectMake(18, previewH*0.60, previewW-36, 36)];
+    widgetHint.text = @"＋  Add Widgets";
+    widgetHint.textAlignment = NSTextAlignmentCenter;
+    widgetHint.textColor = [UIColor colorWithWhite:1 alpha:0.9];
+    widgetHint.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    widgetHint.layer.cornerRadius = 12;
+    widgetHint.layer.borderWidth = 1;
+    widgetHint.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.38].CGColor;
+    widgetHint.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
+    widgetHint.userInteractionEnabled = YES;
+    [preview addSubview:widgetHint];
+    UIButton *widgetTap = [UIButton buttonWithType:UIButtonTypeCustom];
+    widgetTap.frame = widgetHint.frame;
+    [widgetTap addTarget:self action:@selector(showWidgetNotice) forControlEvents:UIControlEventTouchUpInside];
+    [preview addSubview:widgetTap];
+
+    UILabel *bottomHint = [[UILabel alloc] initWithFrame:CGRectMake(0, previewH-48, previewW, 30)];
+    bottomHint.text = @"●                         ●";
+    bottomHint.textAlignment = NSTextAlignmentCenter;
+    bottomHint.textColor = UIColor.whiteColor;
+    bottomHint.font = [UIFont systemFontOfSize:18];
+    [preview addSubview:bottomHint];
+    [editor addSubview:preview];
+
+    UILabel *instruction = [[UILabel alloc] initWithFrame:CGRectMake(20, CGRectGetMaxY(preview.frame)+10, width-40, 24)];
+    instruction.text = @"Tap the clock to change its font and color";
+    instruction.textAlignment = NSTextAlignmentCenter;
+    instruction.textColor = [UIColor colorWithWhite:1 alpha:0.72];
+    instruction.font = [UIFont systemFontOfSize:12];
+    [editor addSubview:instruction];
+
+    UIButton *wallpaper = [self button:@"Wallpaper" frame:CGRectMake(22, height-76, (width-58)/2, 42) action:@selector(showWallpaperNotice)];
+    UIButton *lockScreen = [self button:@"Lock Screen" frame:CGRectMake(36+(width-58)/2, height-76, (width-58)/2, 42) action:@selector(showWidgetNotice)];
+    wallpaper.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
+    lockScreen.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
+    [editor addSubview:wallpaper];
+    [editor addSubview:lockScreen];
+
+    [self.overlay addSubview:editor];
+    editor.alpha = 0;
+    [UIView animateWithDuration:0.2 animations:^{ editor.alpha = 1; }];
+}
+
+- (void)toggleClockOptions {
+    if (self.editorOptionsPanel) {
+        [self.editorOptionsPanel removeFromSuperview];
+        self.editorOptionsPanel = nil;
+        return;
+    }
+    CGFloat width = CGRectGetWidth(self.overlay.bounds);
+    CGFloat height = CGRectGetHeight(self.overlay.bounds);
+    UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(14, height-248, width-28, 158)];
+    panel.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.98];
+    panel.layer.cornerRadius = 22;
+    panel.layer.borderWidth = 1;
+    panel.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.2].CGColor;
+    self.editorOptionsPanel = panel;
+
+    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(14, 8, panel.bounds.size.width-28, 22)];
+    label.text = @"Font & Color";
+    label.textColor = UIColor.whiteColor;
+    label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [panel addSubview:label];
+
+    NSArray *fonts = @[@"Thin", @"Regular", @"Bold"];
+    for (NSInteger i=0; i<fonts.count; i++) {
+        UIButton *font = [self button:fonts[i] frame:CGRectMake(12+i*((panel.bounds.size.width-48)/3+12), 36, (panel.bounds.size.width-48)/3, 34) action:@selector(selectClockFont:)];
+        font.tag = i;
+        [panel addSubview:font];
+    }
+    NSArray *colors = @[UIColor.whiteColor, [UIColor colorWithRed:0.35 green:0.72 blue:1 alpha:1], [UIColor colorWithRed:1 green:0.75 blue:0.35 alpha:1], [UIColor colorWithRed:1 green:0.42 blue:0.52 alpha:1], [UIColor colorWithRed:0.55 green:1 blue:0.72 alpha:1]];
+    for (NSInteger i=0; i<colors.count; i++) {
+        UIButton *swatch = [UIButton buttonWithType:UIButtonTypeSystem];
+        swatch.frame = CGRectMake(20+i*42, 82, 30, 30);
+        swatch.backgroundColor = colors[i];
+        swatch.layer.cornerRadius = 15;
+        swatch.layer.borderWidth = 1;
+        swatch.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.8].CGColor;
+        swatch.tag = i;
+        [swatch addTarget:self action:@selector(selectClockColor:) forControlEvents:UIControlEventTouchUpInside];
+        [panel addSubview:swatch];
+    }
+    UISlider *size = [[UISlider alloc] initWithFrame:CGRectMake(18, 119, panel.bounds.size.width-36, 26)];
+    size.minimumValue = 48;
+    size.maximumValue = 82;
+    size.value = self.editorClockSize;
+    [size addTarget:self action:@selector(changeClockSize:) forControlEvents:UIControlEventValueChanged];
+    [panel addSubview:size];
+
+    [self.overlay addSubview:panel];
+}
+
+- (void)selectClockFont:(UIButton *)sender {
+    UIFontWeight weight = sender.tag == 0 ? UIFontWeightThin : (sender.tag == 1 ? UIFontWeightRegular : UIFontWeightBold);
+    self.editorClockLabel.font = [UIFont systemFontOfSize:self.editorClockSize weight:weight];
+}
+
+- (void)selectClockColor:(UIButton *)sender {
+    NSArray *colors = @[UIColor.whiteColor, [UIColor colorWithRed:0.35 green:0.72 blue:1 alpha:1], [UIColor colorWithRed:1 green:0.75 blue:0.35 alpha:1], [UIColor colorWithRed:1 green:0.42 blue:0.52 alpha:1], [UIColor colorWithRed:0.55 green:1 blue:0.72 alpha:1]];
+    self.editorClockLabel.textColor = colors[sender.tag];
+}
+
+- (void)changeClockSize:(UISlider *)sender {
+    self.editorClockSize = sender.value;
+    UIFontDescriptor *descriptor = self.editorClockLabel.font.fontDescriptor;
+    self.editorClockLabel.font = [UIFont fontWithDescriptor:descriptor size:self.editorClockSize];
+}
+
+- (void)showWidgetNotice {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Widgets" message:@"منطقة عرض وإضافة الأدوات في المعاينة. ربط أدوات iOS الحقيقية غير متاح في هذا النموذج على iOS 15." preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self.host presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)showWallpaperNotice {
+    [self toggleClockOptions];
 }
 
 - (void)showFocusOptions {
@@ -324,6 +482,9 @@
 - (void)dismissCustomize {
     UIView *sheet = self.customizePanel;
     self.customizePanel = nil;
+    self.editorPreview = nil;
+    self.editorClockLabel = nil;
+    self.editorOptionsPanel = nil;
     [UIView animateWithDuration:0.15 animations:^{ sheet.alpha = 0; } completion:^(BOOL finished) { [sheet removeFromSuperview]; }];
 }
 
