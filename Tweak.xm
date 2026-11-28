@@ -209,15 +209,38 @@
 }
 
 - (void)addWallpaper {
-    if (!self.overlay || self.isPickingImage) return;
+    if (!self.overlay) return;
 
-    // Do not present PHPicker from SpringBoard: presenting PhotosUI directly
-    // from the CoverSheet host can crash/restart SpringBoard on some iOS 15 setups.
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Add Wallpaper"
-        message:@"اختيار الصور من داخل SpringBoard غير آمن حالياً وقد يسبب إعادة تشغيل الشاشة. أوقفنا فتح منتقي الصور مؤقتاً لحماية الجهاز."
-        preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self.host presentViewController:alert animated:YES completion:nil];
+    // Avoid presenting UIKit pickers or alerts from SpringBoard's CoverSheet.
+    // Show a lightweight in-overlay notice instead; this keeps the + action
+    // from invoking presentation code that may send the device into Safe Mode.
+    NSInteger noticeTag = 26026;
+    UIView *oldNotice = [self.overlay viewWithTag:noticeTag];
+    [oldNotice removeFromSuperview];
+
+    UILabel *notice = [[UILabel alloc] initWithFrame:CGRectMake(18,
+        CGRectGetHeight(self.overlay.bounds) - 112,
+        CGRectGetWidth(self.overlay.bounds) - 36, 42)];
+    notice.tag = noticeTag;
+    notice.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
+    notice.text = @"إضافة الصور غير متاحة حالياً";
+    notice.textAlignment = NSTextAlignmentCenter;
+    notice.textColor = UIColor.whiteColor;
+    notice.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    notice.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.92];
+    notice.layer.cornerRadius = 14;
+    notice.clipsToBounds = YES;
+    [self.overlay addSubview:notice];
+
+    notice.alpha = 0;
+    [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 1; }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            if (notice.superview) {
+                [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 0; }
+                                 completion:^(BOOL finished) { [notice removeFromSuperview]; }];
+            }
+        });
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
