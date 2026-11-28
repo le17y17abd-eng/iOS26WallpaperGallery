@@ -2,7 +2,7 @@ name: Build rootless tweak
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev/ios15-safe-gallery ]
   workflow_dispatch:
 
 jobs:
