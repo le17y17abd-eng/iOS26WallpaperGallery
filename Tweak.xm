@@ -56,7 +56,9 @@
 }
 
 - (UIView *)wallpaperCardAtIndex:(NSInteger)index width:(CGFloat)width height:(CGFloat)height {
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake((CGRectGetWidth(self.overlay.bounds)-width)/2 + index*CGRectGetWidth(self.overlay.bounds), 0, width, height)];
+    CGFloat screenW = CGRectGetWidth(self.overlay.bounds);
+    CGFloat stride = screenW * 0.78;
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake((screenW-width)/2 + index*stride, 0, width, height)];
     card.backgroundColor = UIColor.blackColor;
     card.layer.cornerRadius = 25;
     card.clipsToBounds = YES;
@@ -93,16 +95,6 @@
     [card addSubview:clock];
     if (index == self.page) self.clockLabel = clock;
 
-    UIButton *focus = [UIButton buttonWithType:UIButtonTypeSystem];
-    focus.frame = CGRectMake((width-112)/2, height-55, 112, 30);
-    focus.layer.cornerRadius = 15;
-    focus.backgroundColor = [UIColor colorWithWhite:0 alpha:0.20];
-    [focus setTitle:@"◉ التركيز" forState:UIControlStateNormal];
-    [focus setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    focus.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
-    [focus addTarget:self action:@selector(showFocusOptions) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:focus];
-
     return card;
 }
 
@@ -130,11 +122,13 @@
 
     UIScrollView *carousel = [[UIScrollView alloc] initWithFrame:CGRectMake(0, cardY, screenW, cardH)];
     carousel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
-    carousel.pagingEnabled = YES;
+    carousel.pagingEnabled = NO;
+    carousel.decelerationRate = UIScrollViewDecelerationRateFast;
     carousel.showsHorizontalScrollIndicator = NO;
     carousel.clipsToBounds = YES;
     carousel.delegate = self;
-    carousel.contentSize = CGSizeMake(screenW * [self numberOfWallpapers], cardH);
+    CGFloat stride = screenW * 0.78;
+    carousel.contentSize = CGSizeMake(screenW + MAX(0, [self numberOfWallpapers]-1) * stride, cardH);
     self.carousel = carousel;
     [panel addSubview:carousel];
 
@@ -142,7 +136,7 @@
         UIView *card = [self wallpaperCardAtIndex:i width:cardW height:cardH];
         [carousel addSubview:card];
     }
-    carousel.contentOffset = CGPointMake(self.page * screenW, 0);
+    carousel.contentOffset = CGPointMake(self.page * stride, 0);
 
     UIPageControl *dots = [[UIPageControl alloc] initWithFrame:CGRectMake(20, CGRectGetMaxY(carousel.frame)+4, screenW-40, 22)];
     dots.numberOfPages = [self numberOfWallpapers];
@@ -192,14 +186,14 @@
 - (void)updateCurrentPage {
     CGFloat width = CGRectGetWidth(self.carousel.bounds);
     if (width <= 0) return;
-    self.page = (NSInteger)round(self.carousel.contentOffset.x / width);
+    self.page = (NSInteger)round(self.carousel.contentOffset.x / (width * 0.78));
     self.page = MAX(0, MIN(self.page, [self numberOfWallpapers]-1));
     self.pageControl.currentPage = self.page;
     self.clockLabel = nil;
 }
 
 - (void)pageDotChanged:(UIPageControl *)sender {
-    [self.carousel setContentOffset:CGPointMake(sender.currentPage * CGRectGetWidth(self.carousel.bounds), 0) animated:YES];
+    [self.carousel setContentOffset:CGPointMake(sender.currentPage * CGRectGetWidth(self.carousel.bounds) * 0.78, 0) animated:YES];
 }
 
 - (void)addWallpaper {
@@ -233,13 +227,14 @@
     CGFloat cardW = screenW * 0.74;
     CGFloat cardH = CGRectGetHeight(self.carousel.bounds);
     for (UIView *view in self.carousel.subviews) [view removeFromSuperview];
-    self.carousel.contentSize = CGSizeMake(screenW * [self numberOfWallpapers], cardH);
+    CGFloat stride = screenW * 0.78;
+    self.carousel.contentSize = CGSizeMake(screenW + MAX(0, [self numberOfWallpapers]-1) * stride, cardH);
     for (NSInteger i = 0; i < [self numberOfWallpapers]; i++) {
         [self.carousel addSubview:[self wallpaperCardAtIndex:i width:cardW height:cardH]];
     }
     self.pageControl.numberOfPages = [self numberOfWallpapers];
     self.pageControl.currentPage = self.page;
-    [self.carousel setContentOffset:CGPointMake(self.page * screenW, 0) animated:NO];
+    [self.carousel setContentOffset:CGPointMake(self.page * stride, 0) animated:NO];
 }
 
 - (void)showCustomize {
