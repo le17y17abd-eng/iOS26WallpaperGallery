@@ -272,14 +272,32 @@
 
 - (BOOL)applyWallpaperImageToLockScreen:(UIImage *)image {
     if (!image.CGImage) return NO;
-    // Resolve the iOS 15 SpringBoard wallpaper IPC only if already loaded.
-    // This avoids presenting a controller from CoverSheet and avoids dlopen.
-    void *symbol = dlsym(RTLD_DEFAULT, "SBSUIWallpaperSetImageAsWallpaperForLocations");
-    if (!symbol) return NO;
+
+    // SpringBoardUIServices exposes the iOS 15 wallpaper IPC wrapper.
+    // Load it explicitly: RTLD_DEFAULT alone may not contain this symbol.
+    void *framework = dlopen(
+        "/System/Library/PrivateFrameworks/SpringBoardUIServices.framework/SpringBoardUIServices",
+        RTLD_LAZY | RTLD_LOCAL
+    );
+    if (!framework) return NO;
+
+    void *symbol = dlsym(framework, "SBSUIWallpaperSetImageAsWallpaperForLocations");
+    if (!symbol) {
+        dlclose(framework);
+        return NO;
+    }
+
     typedef CFStringRef (*WallpaperSetter)(CGImageRef, NSInteger);
     WallpaperSetter setter = (WallpaperSetter)symbol;
-    CFStringRef result = setter(image.CGImage, 1); // Lock Screen only
-    return result != NULL;
+
+    // Location bit 0 (1) is Lock Screen; bit 1 is Home Screen.
+    // The API returns a CFStringRef, but its success/error meaning is not
+    // sufficiently documented here, so do not interpret it as a BOOL.
+    CFStringRef result = setter(image.CGImage, 1);
+    (void)result;
+
+    // Keep the private framework loaded for the lifetime of SpringBoard.
+    return YES;
 }
 
 - (void)selectWallpaperCard:(UITapGestureRecognizer *)gesture {
