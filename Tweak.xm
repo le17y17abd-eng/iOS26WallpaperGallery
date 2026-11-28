@@ -315,35 +315,25 @@
 }
 
 - (void)addWallpaper {
-    if (!self.overlay) return;
+    if (!self.overlay || self.isPickingImage) return;
 
-    NSInteger noticeTag = 26026;
-    UIView *oldNotice = [self.overlay viewWithTag:noticeTag];
-    [oldNotice removeFromSuperview];
+    if (@available(iOS 14.0, *)) {
+        if (!self.host || !self.host.view.window) {
+            [self showWallpaperApplyNotice:@"تعذر فتح منتقي الصور الآن"];
+            return;
+        }
 
-    UILabel *notice = [[UILabel alloc] initWithFrame:CGRectMake(18,
-        CGRectGetHeight(self.overlay.bounds) - 112,
-        CGRectGetWidth(self.overlay.bounds) - 36, 42)];
-    notice.tag = noticeTag;
-    notice.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
-    notice.text = @"إضافة الصور غير متاحة حالياً";
-    notice.textAlignment = NSTextAlignmentCenter;
-    notice.textColor = UIColor.whiteColor;
-    notice.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
-    notice.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.92];
-    notice.layer.cornerRadius = 14;
-    notice.clipsToBounds = YES;
-    [self.overlay addSubview:notice];
+        PHPickerConfiguration *configuration = [[PHPickerConfiguration alloc] init];
+        configuration.filter = PHPickerFilter.imagesFilter;
+        configuration.selectionLimit = 1;
 
-    notice.alpha = 0;
-    [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 1; }];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-            if (notice.superview) {
-                [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 0; }
-                                 completion:^(BOOL finished) { [notice removeFromSuperview]; }];
-            }
-        });
+        PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
+        picker.delegate = self;
+        self.isPickingImage = YES;
+        [self.host presentViewController:picker animated:YES completion:nil];
+    } else {
+        [self showWallpaperApplyNotice:@"منتقي الصور يحتاج iOS 14 أو أحدث"];
+    }
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
