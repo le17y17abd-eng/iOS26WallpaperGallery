@@ -175,6 +175,13 @@
     return button;
 }
 
+- (void)scrollViewWillEndDragging:(UIScrollView *)scrollView withVelocity:(CGPoint)velocity targetContentOffset:(inout CGPoint *)targetContentOffset {
+    CGFloat stride = CGRectGetWidth(scrollView.bounds) * 0.78;
+    NSInteger targetPage = (NSInteger)round(targetContentOffset->x / stride);
+    targetPage = MAX(0, MIN(targetPage, [self numberOfWallpapers]-1));
+    targetContentOffset->x = targetPage * stride;
+}
+
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
     [self updateCurrentPage];
 }
