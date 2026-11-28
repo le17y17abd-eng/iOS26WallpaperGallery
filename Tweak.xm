@@ -327,15 +327,17 @@
 }
 
 - (void)refreshLockScreenIdleTimer {
-    UIApplication *application = [UIApplication sharedApplication];
-    SEL clearSelector = NSSelectorFromString(@"clearIdleTimer");
-    if ([application respondsToSelector:clearSelector]) {
-        ((void (*)(id, SEL))objc_msgSend)(application, clearSelector);
-        return;
+    // SpringBoard owns the Lock Screen backlight timer; UIApplication is not
+    // the reliable receiver for this private SpringBoard operation.
+    Class backlightClass = objc_getClass("SBBacklightController");
+    SEL sharedSelector = NSSelectorFromString(@"sharedInstance");
+    id backlight = nil;
+    if (backlightClass && [backlightClass respondsToSelector:sharedSelector]) {
+        backlight = ((id (*)(id, SEL))objc_msgSend)(backlightClass, sharedSelector);
     }
     SEL resetSelector = NSSelectorFromString(@"resetIdleTimerAndUndim:");
-    if ([application respondsToSelector:resetSelector]) {
-        ((void (*)(id, SEL, BOOL))objc_msgSend)(application, resetSelector, NO);
+    if (backlight && [backlight respondsToSelector:resetSelector]) {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(backlight, resetSelector, YES);
     }
 }
 
@@ -443,17 +445,19 @@
     date.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     [preview addSubview:date];
 
-    UILabel *clock = [[UILabel alloc] initWithFrame:CGRectMake(0, previewH*0.245, previewW, 88)];
+    UILabel *clock = [[UILabel alloc] initWithFrame:CGRectMake(0, previewH*0.235, previewW, 112)];
     clock.text = @"9:41";
     clock.textAlignment = NSTextAlignmentCenter;
     clock.textColor = UIColor.whiteColor;
-    clock.font = [UIFont systemFontOfSize:self.editorClockSize weight:UIFontWeightThin];
+    clock.adjustsFontSizeToFitWidth = YES;
+    clock.minimumScaleFactor = 0.65;
+    clock.font = [UIFont fontWithName:@"AvenirNext-UltraLight" size:self.editorClockSize] ?: [UIFont systemFontOfSize:self.editorClockSize weight:UIFontWeightThin];
     clock.userInteractionEnabled = YES;
     self.editorClockLabel = clock;
     [preview addSubview:clock];
 
     UIButton *clockTap = [UIButton buttonWithType:UIButtonTypeCustom];
-    clockTap.frame = CGRectMake(12, previewH*0.19, previewW-24, 112);
+    clockTap.frame = CGRectMake(12, previewH*0.225, previewW-24, 120);
     [clockTap addTarget:self action:@selector(toggleClockOptions) forControlEvents:UIControlEventTouchUpInside];
     [preview addSubview:clockTap];
 
@@ -534,8 +538,8 @@
         [panel addSubview:swatch];
     }
     UISlider *size = [[UISlider alloc] initWithFrame:CGRectMake(18, 119, panel.bounds.size.width-36, 26)];
-    size.minimumValue = 48;
-    size.maximumValue = 82;
+    size.minimumValue = 40;
+    size.maximumValue = 100;
     size.value = self.editorClockSize;
     [size addTarget:self action:@selector(changeClockSize:) forControlEvents:UIControlEventValueChanged];
     [panel addSubview:size];
@@ -548,7 +552,11 @@
     NSArray<NSNumber *> *weights = @[@(UIFontWeightThin), @(UIFontWeightRegular), @(UIFontWeightBold)];
     NSInteger index = MAX(0, MIN(sender.tag, (NSInteger)weights.count-1));
     self.editorClockWeight = weights[index].doubleValue;
-    self.editorClockLabel.font = [UIFont systemFontOfSize:self.editorClockSize weight:self.editorClockWeight];
+    NSArray<NSString *> *fontNames = @[@"AvenirNext-UltraLight", @"AvenirNext-Regular", @"AvenirNext-Bold"];
+    UIFont *chosenFont = [UIFont fontWithName:fontNames[index] size:self.editorClockSize];
+    self.editorClockLabel.font = chosenFont ?: [UIFont systemFontOfSize:self.editorClockSize weight:self.editorClockWeight];
+    [self.editorClockLabel setNeedsLayout];
+    [self.editorClockLabel.superview setNeedsLayout];
 }
 
 - (void)selectClockColor:(UIButton *)sender {
@@ -558,7 +566,14 @@
 
 - (void)changeClockSize:(UISlider *)sender {
     self.editorClockSize = sender.value;
-    if (self.editorClockLabel) self.editorClockLabel.font = [UIFont systemFontOfSize:self.editorClockSize weight:self.editorClockWeight];
+    if (self.editorClockLabel) {
+        NSArray<NSString *> *fontNames = @[@"AvenirNext-UltraLight", @"AvenirNext-Regular", @"AvenirNext-Bold"];
+        NSInteger index = self.editorClockWeight <= UIFontWeightThin ? 0 : (self.editorClockWeight >= UIFontWeightBold ? 2 : 1);
+        UIFont *chosenFont = [UIFont fontWithName:fontNames[index] size:self.editorClockSize];
+        self.editorClockLabel.font = chosenFont ?: [UIFont systemFontOfSize:self.editorClockSize weight:self.editorClockWeight];
+        [self.editorClockLabel setNeedsLayout];
+        [self.editorClockLabel.superview setNeedsLayout];
+    }
 }
 
 - (void)showWidgetNotice {
