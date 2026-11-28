@@ -7,6 +7,7 @@
 @property (nonatomic, strong) UIView *previewCard;
 @property (nonatomic, strong) UILabel *pageLabel;
 @property (nonatomic, strong) UIView *customizePanel;
+@property (nonatomic, strong) UILabel *clockLabel;
 @property (nonatomic) NSInteger page;
 - (instancetype)initWithHost:(UIViewController *)host;
 - (void)showGallery;
@@ -58,9 +59,9 @@
     hint.font = [UIFont systemFontOfSize:13];
     [panel addSubview:hint];
 
-    CGFloat cardWidth = width - 76;
-    CGFloat cardHeight = MIN(300, CGRectGetHeight(bounds) * 0.40);
-    CGFloat cardY = CGRectGetMidY(bounds) - cardHeight * 0.58;
+    CGFloat cardWidth = width - 44;
+    CGFloat cardHeight = MIN(410, CGRectGetHeight(bounds) * 0.60);
+    CGFloat cardY = 116;
     UIView *card = [[UIView alloc] initWithFrame:CGRectMake((width-cardWidth)/2, cardY, cardWidth, cardHeight)];
     card.layer.cornerRadius = 27;
     card.clipsToBounds = YES;
@@ -80,6 +81,7 @@
     clock.textColor = [UIColor colorWithWhite:1 alpha:0.95];
     clock.font = [UIFont systemFontOfSize:65 weight:UIFontWeightThin];
     [card addSubview:clock];
+    self.clockLabel = clock;
 
     UILabel *date = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(clock.frame), cardWidth, 26)];
     date.text = @"الثلاثاء، 28 نوفمبر";
@@ -90,7 +92,7 @@
     [panel addSubview:card];
     self.previewCard = card;
 
-    CGFloat controlsY = CGRectGetMaxY(card.frame) + 18;
+    CGFloat controlsY = CGRectGetMaxY(card.frame) + 10;
     CGFloat half = (width - 58) / 2;
     UIButton *previous = [self button:@"السابق" frame:CGRectMake(22, controlsY, half, 44) action:@selector(previousPage)];
     UIButton *next = [self button:@"التالي" frame:CGRectMake(width/2 + 7, controlsY, half, 44) action:@selector(nextPage)];
@@ -104,11 +106,13 @@
     self.pageLabel.font = [UIFont systemFontOfSize:12];
     [panel addSubview:self.pageLabel];
 
-    UIButton *customize = [self button:@"تخصيص" frame:CGRectMake(22, controlsY + 82, width - 44, 46) action:@selector(showCustomizeInfo)];
+    CGFloat bottomY = CGRectGetHeight(bounds) - 58;
+    CGFloat bottomHalf = (width - 58) / 2;
+    UIButton *customize = [self button:@"تخصيص" frame:CGRectMake(22, bottomY, bottomHalf, 42) action:@selector(showCustomizeInfo)];
     customize.backgroundColor = [UIColor colorWithWhite:1 alpha:0.23];
     [panel addSubview:customize];
 
-    UIButton *close = [self button:@"إغلاق" frame:CGRectMake(22, CGRectGetHeight(bounds) - 70, width - 44, 42) action:@selector(hideGallery)];
+    UIButton *close = [self button:@"إغلاق" frame:CGRectMake(width/2 + 7, bottomY, bottomHalf, 42) action:@selector(hideGallery)];
     [panel addSubview:close];
 
     self.overlay = panel;
@@ -183,15 +187,19 @@
     title.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
     [sheet addSubview:title];
 
-    UILabel *message = [[UILabel alloc] initWithFrame:CGRectMake(18, 62, sheet.bounds.size.width - 36, 58)];
-    message.text = @"هذه نسخة تجريبية. خيارات تغيير الخلفية الفعلية ستتوفر لاحقاً.";
+    UILabel *message = [[UILabel alloc] initWithFrame:CGRectMake(18, 58, sheet.bounds.size.width - 36, 28)];
+    message.text = @"نمط الساعة في المعاينة";
     message.textAlignment = NSTextAlignmentCenter;
-    message.numberOfLines = 2;
     message.textColor = [UIColor colorWithWhite:1 alpha:0.78];
     message.font = [UIFont systemFontOfSize:14];
     [sheet addSubview:message];
 
-    UIButton *done = [self button:@"حسناً" frame:CGRectMake(18, 132, sheet.bounds.size.width - 36, 42) action:@selector(dismissCustomizeInfo)];
+    UIButton *thin = [self button:@"رفيع" frame:CGRectMake(18, 94, (sheet.bounds.size.width - 48)/2, 40) action:@selector(setThinClock)];
+    UIButton *bold = [self button:@"عريض" frame:CGRectMake(30 + (sheet.bounds.size.width - 48)/2, 94, (sheet.bounds.size.width - 48)/2, 40) action:@selector(setBoldClock)];
+    [sheet addSubview:thin];
+    [sheet addSubview:bold];
+
+    UIButton *done = [self button:@"تم" frame:CGRectMake(18, 144, sheet.bounds.size.width - 36, 34) action:@selector(dismissCustomizeInfo)];
     done.backgroundColor = [UIColor colorWithWhite:1 alpha:0.20];
     [sheet addSubview:done];
 
@@ -199,6 +207,14 @@
     [self.overlay addSubview:sheet];
     sheet.alpha = 0;
     [UIView animateWithDuration:0.18 animations:^{ sheet.alpha = 1; }];
+}
+
+- (void)setThinClock {
+    self.clockLabel.font = [UIFont systemFontOfSize:65 weight:UIFontWeightThin];
+}
+
+- (void)setBoldClock {
+    self.clockLabel.font = [UIFont systemFontOfSize:65 weight:UIFontWeightMedium];
 }
 
 - (void)dismissCustomizeInfo {
@@ -216,6 +232,7 @@
     self.overlay = nil;
     self.previewCard = nil;
     self.pageLabel = nil;
+    self.clockLabel = nil;
     [UIView animateWithDuration:0.16 animations:^{ old.alpha = 0; }
                      completion:^(BOOL finished) { [old removeFromSuperview]; }];
 }
