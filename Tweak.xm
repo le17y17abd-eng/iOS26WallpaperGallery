@@ -59,7 +59,7 @@
     [panel addSubview:hint];
 
     CGFloat cardWidth = width - 76;
-    CGFloat cardHeight = MIN(340, CGRectGetHeight(bounds) * 0.48);
+    CGFloat cardHeight = MIN(300, CGRectGetHeight(bounds) * 0.40);
     CGFloat cardY = CGRectGetMidY(bounds) - cardHeight * 0.58;
     UIView *card = [[UIView alloc] initWithFrame:CGRectMake((width-cardWidth)/2, cardY, cardWidth, cardHeight)];
     card.layer.cornerRadius = 27;
