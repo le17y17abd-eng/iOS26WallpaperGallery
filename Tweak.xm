@@ -271,33 +271,10 @@
 }
 
 - (BOOL)applyWallpaperImageToLockScreen:(UIImage *)image {
-    if (!image.CGImage) return NO;
-
-    // SpringBoardUIServices exposes the iOS 15 wallpaper IPC wrapper.
-    // Load it explicitly: RTLD_DEFAULT alone may not contain this symbol.
-    void *framework = dlopen(
-        "/System/Library/PrivateFrameworks/SpringBoardUIServices.framework/SpringBoardUIServices",
-        RTLD_LAZY | RTLD_LOCAL
-    );
-    if (!framework) return NO;
-
-    void *symbol = dlsym(framework, "SBSUIWallpaperSetImageAsWallpaperForLocations");
-    if (!symbol) {
-        dlclose(framework);
-        return NO;
-    }
-
-    typedef CFStringRef (*WallpaperSetter)(CGImageRef, NSInteger);
-    WallpaperSetter setter = (WallpaperSetter)symbol;
-
-    // Location bit 0 (1) is Lock Screen; bit 1 is Home Screen.
-    // The API returns a CFStringRef, but its success/error meaning is not
-    // sufficiently documented here, so do not interpret it as a BOOL.
-    CFStringRef result = setter(image.CGImage, 1);
-    (void)result;
-
-    // Keep the private framework loaded for the lifetime of SpringBoard.
-    return YES;
+    // Disabled temporarily: the private SpringBoard wallpaper function's
+    // ABI is not verified on iOS 15.8.8 and invoking it can crash SpringBoard.
+    // Keep selection limited to the in-gallery preview until a safe API is confirmed.
+    return NO;
 }
 
 - (void)selectWallpaperCard:(UITapGestureRecognizer *)gesture {
@@ -317,7 +294,7 @@
         return;
     }
     BOOL applied = [self applyWallpaperImageToLockScreen:image];
-    [self showWallpaperApplyNotice:applied ? @"تم إرسال طلب تطبيق الخلفية لشاشة القفل" : @"خدمة تطبيق الخلفية غير متاحة على هذا النظام"];
+    [self showWallpaperApplyNotice:applied ? @"تم اختيار الخلفية للمعاينة فقط؛ تطبيقها على النظام غير متاح حالياً" : @"خدمة تطبيق الخلفية غير متاحة على هذا النظام"];
 }
 
 - (void)updateWallpaperSelectionAppearance {
