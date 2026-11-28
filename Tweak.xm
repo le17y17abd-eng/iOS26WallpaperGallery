@@ -2,6 +2,7 @@
 #import <PhotosUI/PhotosUI.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <dlfcn.h>
 
 @interface WPGalleryController : NSObject <UIScrollViewDelegate, PHPickerViewControllerDelegate>
 @property (nonatomic, weak) UIViewController *host;
@@ -228,6 +229,68 @@
     [self updateWallpaperSelectionAppearance];
 }
 
+- (UIImage *)imageForWallpaperAtIndex:(NSInteger)index {
+    CGSize size = CGSizeMake(750, 1334);
+    UIGraphicsBeginImageContextWithOptions(size, YES, 1.0);
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    if (index >= 3 && index - 3 < self.customImages.count) {
+        UIImage *source = self.customImages[index - 3];
+        CGFloat scale = MAX(size.width / source.size.width, size.height / source.size.height);
+        CGSize drawSize = CGSizeMake(source.size.width * scale, source.size.height * scale);
+        CGRect drawRect = CGRectMake((size.width-drawSize.width)/2, (size.height-drawSize.height)/2, drawSize.width, drawSize.height);
+        [source drawInRect:drawRect];
+    } else {
+        CAGradientLayer *gradient = [CAGradientLayer layer];
+        gradient.frame = CGRectMake(0, 0, size.width, size.height);
+        gradient.colors = [self colorsForPage:index % 3];
+        gradient.startPoint = CGPointMake(0.1, 0);
+        gradient.endPoint = CGPointMake(0.9, 1);
+        [gradient renderInContext:context];
+    }
+    UIImage *result = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return result;
+}
+
+- (BOOL)applyWallpaperImageToLockScreen:(UIImage *)image {
+    if (!image.CGImage) return NO;
+    NSString *frameworkPath = @"/System/Library/PrivateFrameworks/SpringBoardUIServices.framework/SpringBoardUIServices";
+    void *handle = dlopen(frameworkPath.UTF8String, RTLD_NOW);
+    if (!handle) return NO;
+    typedef CFStringRef (*WallpaperSetter)(CGImageRef, NSInteger);
+    WallpaperSetter setter = (WallpaperSetter)dlsym(handle, "SBSUIWallpaperSetImageAsWallpaperForLocations");
+    if (!setter) {
+        dlclose(handle);
+        return NO;
+    }
+    // Location bit 1 is the Lock Screen only.
+    CFStringRef result = setter(image.CGImage, 1);
+    dlclose(handle);
+    return result != NULL;
+}
+
+- (void)applyWallpaperAtIndex:(NSInteger)index {
+    UIImage *image = [self imageForWallpaperAtIndex:index];
+    BOOL success = [self applyWallpaperImageToLockScreen:image];
+    NSInteger tag = 26029;
+    UIView *oldNotice = [self.overlay viewWithTag:tag];
+    [oldNotice removeFromSuperview];
+    UILabel *notice = [[UILabel alloc] initWithFrame:CGRectMake(18, CGRectGetHeight(self.overlay.bounds)-112, CGRectGetWidth(self.overlay.bounds)-36, 42)];
+    notice.tag = tag;
+    notice.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
+    notice.text = success ? @"تم تطبيق خلفية شاشة القفل" : @"تعذر تطبيق الخلفية على هذا النظام";
+    notice.textAlignment = NSTextAlignmentCenter;
+    notice.textColor = UIColor.whiteColor;
+    notice.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    notice.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.94];
+    notice.layer.cornerRadius = 14;
+    notice.clipsToBounds = YES;
+    [self.overlay addSubview:notice];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (notice.superview) [notice removeFromSuperview];
+    });
+}
+
 - (void)selectWallpaperCard:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateEnded) return;
     UIView *card = gesture.view;
@@ -238,6 +301,7 @@
     CGFloat stride = CGRectGetWidth(self.carousel.bounds) * 0.78;
     [self.carousel setContentOffset:CGPointMake(self.page * stride, 0) animated:YES];
     [self updateWallpaperSelectionAppearance];
+    [self applyWallpaperAtIndex:self.page];
 }
 
 - (void)updateWallpaperSelectionAppearance {
@@ -258,38 +322,14 @@
 }
 
 - (void)addWallpaper {
-    if (!self.overlay) return;
-
-    // Avoid presenting UIKit pickers or alerts from SpringBoard's CoverSheet.
-    // Show a lightweight in-overlay notice instead; this keeps the + action
-    // from invoking presentation code that may send the device into Safe Mode.
-    NSInteger noticeTag = 26026;
-    UIView *oldNotice = [self.overlay viewWithTag:noticeTag];
-    [oldNotice removeFromSuperview];
-
-    UILabel *notice = [[UILabel alloc] initWithFrame:CGRectMake(18,
-        CGRectGetHeight(self.overlay.bounds) - 112,
-        CGRectGetWidth(self.overlay.bounds) - 36, 42)];
-    notice.tag = noticeTag;
-    notice.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
-    notice.text = @"إضافة الصور غير متاحة حالياً";
-    notice.textAlignment = NSTextAlignmentCenter;
-    notice.textColor = UIColor.whiteColor;
-    notice.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
-    notice.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.92];
-    notice.layer.cornerRadius = 14;
-    notice.clipsToBounds = YES;
-    [self.overlay addSubview:notice];
-
-    notice.alpha = 0;
-    [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 1; }];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
-        dispatch_get_main_queue(), ^{
-            if (notice.superview) {
-                [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 0; }
-                                 completion:^(BOOL finished) { [notice removeFromSuperview]; }];
-            }
-        });
+    if (!self.overlay || self.isPickingImage || !self.host) return;
+    PHPickerConfiguration *configuration = [[PHPickerConfiguration alloc] init];
+    configuration.filter = PHPickerFilter.imagesFilter;
+    configuration.selectionLimit = 1;
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
+    picker.delegate = self;
+    self.isPickingImage = YES;
+    [self.host presentViewController:picker animated:YES completion:nil];
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
