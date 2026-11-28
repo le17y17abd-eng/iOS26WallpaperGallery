@@ -1,0 +1,9 @@
+Package: com.le17y17abd.ios26wallpapergallery
+Name: iOS 26 Wallpaper Gallery
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: Lock Screen wallpaper gallery interface prototype for iOS 15.
+Maintainer: le17y17abd-eng
+Author: le17y17abd-eng
+Section: Tweaks
+Depends: mobilesubstrate
