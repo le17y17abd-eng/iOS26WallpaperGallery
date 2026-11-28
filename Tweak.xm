@@ -302,10 +302,17 @@
     [editor addSubview:done];
 
     // Lock Screen preview.
+    // iPhone 7 display ratio: 375 x 667 points (portrait).
+    // Use a full-width 9:16 portrait wallpaper preview, not a square card.
     CGFloat previewW = width - 24;
+    CGFloat previewH = previewW * (16.0 / 9.0);
     CGFloat previewY = 88;
-    CGFloat previewH = MAX(300, height - previewY - 88);
-    UIView *preview = [[UIView alloc] initWithFrame:CGRectMake(12, previewY, previewW, previewH)];
+    CGFloat availableH = height - previewY - 82;
+    if (previewH > availableH) {
+        previewH = availableH;
+        previewW = previewH * (9.0 / 16.0);
+    }
+    UIView *preview = [[UIView alloc] initWithFrame:CGRectMake((width-previewW)/2, previewY, previewW, previewH)];
     preview.backgroundColor = UIColor.blackColor;
     preview.layer.cornerRadius = 22;
     preview.clipsToBounds = YES;
