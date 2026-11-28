@@ -1,0 +1,28 @@
+name: Build rootless tweak
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Theos toolchain
+        uses: Randomblock1/theos-action@v1
+
+      - name: Build Debian package
+        run: |
+          make clean
+          make package THEOS_PACKAGE_SCHEME=rootless
+
+      - name: Upload DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: iOS26WallpaperGallery-deb
+          path: packages/*.deb
+          if-no-files-found: error
