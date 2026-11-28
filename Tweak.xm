@@ -16,6 +16,8 @@
 @property (nonatomic, strong) NSMutableArray<UIImage *> *customImages;
 @property (nonatomic) NSInteger page;
 @property (nonatomic) BOOL isPickingImage;
+@property (nonatomic) BOOL previousIdleTimerDisabled;
+@property (nonatomic, copy) NSString *editorClockFontName;
 - (instancetype)initWithHost:(UIViewController *)host;
 - (void)showGallery;
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gesture;
@@ -332,6 +334,9 @@
     editor.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.99];
     self.customizePanel = editor;
     self.editorClockSize = 66;
+    self.editorClockFontName = @"AvenirNext-UltraLight";
+    self.previousIdleTimerDisabled = [UIApplication sharedApplication].idleTimerDisabled;
+    [UIApplication sharedApplication].idleTimerDisabled = YES;
 
     // Top navigation: Cancel / title / Done.
     UIButton *cancel = [self button:@"Cancel" frame:CGRectMake(14, 42, 76, 38) action:@selector(dismissCustomize)];
@@ -510,8 +515,10 @@
 }
 
 - (void)selectClockFont:(UIButton *)sender {
-    UIFontWeight weight = sender.tag == 0 ? UIFontWeightThin : (sender.tag == 1 ? UIFontWeightRegular : UIFontWeightBold);
-    self.editorClockLabel.font = [UIFont systemFontOfSize:self.editorClockSize weight:weight];
+    NSArray *fontNames = @[@"AvenirNext-UltraLight", @"AvenirNext-Regular", @"AvenirNext-Bold"];
+    NSInteger index = MAX(0, MIN(sender.tag, (NSInteger)fontNames.count-1));
+    self.editorClockFontName = fontNames[index];
+    self.editorClockLabel.font = [UIFont fontWithName:self.editorClockFontName size:self.editorClockSize] ?: [UIFont systemFontOfSize:self.editorClockSize weight:UIFontWeightThin];
 }
 
 - (void)selectClockColor:(UIButton *)sender {
@@ -521,14 +528,30 @@
 
 - (void)changeClockSize:(UISlider *)sender {
     self.editorClockSize = sender.value;
-    UIFontDescriptor *descriptor = self.editorClockLabel.font.fontDescriptor;
-    self.editorClockLabel.font = [UIFont fontWithDescriptor:descriptor size:self.editorClockSize];
+    self.editorClockLabel.font = [UIFont fontWithName:(self.editorClockFontName ?: @"AvenirNext-UltraLight") size:self.editorClockSize] ?: [UIFont systemFontOfSize:self.editorClockSize weight:UIFontWeightThin];
 }
 
 - (void)showWidgetNotice {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Widgets" message:@"منطقة عرض وإضافة الأدوات في المعاينة. ربط أدوات iOS الحقيقية غير متاح في هذا النموذج على iOS 15." preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self.host presentViewController:alert animated:YES completion:nil];
+    if (!self.customizePanel) return;
+    NSInteger tag = 26028;
+    UIView *old = [self.customizePanel viewWithTag:tag];
+    [old removeFromSuperview];
+    UILabel *notice = [[UILabel alloc] initWithFrame:CGRectMake(18, CGRectGetHeight(self.customizePanel.bounds)-126, CGRectGetWidth(self.customizePanel.bounds)-36, 38)];
+    notice.tag = tag;
+    notice.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
+    notice.text = @"تم اختيار شاشة القفل";
+    notice.textAlignment = NSTextAlignmentCenter;
+    notice.textColor = UIColor.whiteColor;
+    notice.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.94];
+    notice.layer.cornerRadius = 14;
+    notice.clipsToBounds = YES;
+    notice.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    [self.customizePanel addSubview:notice];
+    notice.alpha = 0;
+    [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 1; }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (notice.superview) [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 0; } completion:^(BOOL finished) { [notice removeFromSuperview]; }];
+    });
 }
 
 - (void)showWallpaperNotice {
@@ -565,6 +588,7 @@
 }
 
 - (void)dismissCustomize {
+    [UIApplication sharedApplication].idleTimerDisabled = self.previousIdleTimerDisabled;
     UIView *sheet = self.customizePanel;
     self.customizePanel = nil;
     self.editorPreview = nil;
@@ -574,6 +598,7 @@
 }
 
 - (void)hideGallery {
+    [UIApplication sharedApplication].idleTimerDisabled = self.previousIdleTimerDisabled;
     if (self.isPickingImage) return;
     self.customizePanel = nil;
     UIView *old = self.overlay;
