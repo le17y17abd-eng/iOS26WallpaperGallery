@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <PhotosUI/PhotosUI.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 @interface WPGalleryController : NSObject <UIScrollViewDelegate, PHPickerViewControllerDelegate>
 @property (nonatomic, weak) UIViewController *host;
@@ -16,8 +17,9 @@
 @property (nonatomic, strong) NSMutableArray<UIImage *> *customImages;
 @property (nonatomic) NSInteger page;
 @property (nonatomic) BOOL isPickingImage;
-@property (nonatomic) BOOL previousIdleTimerDisabled;
-@property (nonatomic, copy) NSString *editorClockFontName;
+@property (nonatomic) CGFloat editorClockWeight;
+@property (nonatomic, strong) NSTimer *lockScreenKeepAwakeTimer;
+@property (nonatomic, strong) UIButton *lockScreenButton;
 - (instancetype)initWithHost:(UIViewController *)host;
 - (void)showGallery;
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gesture;
@@ -324,6 +326,33 @@
     [self.carousel setContentOffset:CGPointMake(self.page * stride, 0) animated:NO];
 }
 
+- (void)refreshLockScreenIdleTimer {
+    UIApplication *application = [UIApplication sharedApplication];
+    SEL clearSelector = NSSelectorFromString(@"clearIdleTimer");
+    if ([application respondsToSelector:clearSelector]) {
+        ((void (*)(id, SEL))objc_msgSend)(application, clearSelector);
+        return;
+    }
+    SEL resetSelector = NSSelectorFromString(@"resetIdleTimerAndUndim:");
+    if ([application respondsToSelector:resetSelector]) {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(application, resetSelector, NO);
+    }
+}
+
+- (void)startLockScreenKeepAwake {
+    [self.lockScreenKeepAwakeTimer invalidate];
+    self.lockScreenKeepAwakeTimer = nil;
+    [self refreshLockScreenIdleTimer];
+    NSTimer *timer = [NSTimer timerWithTimeInterval:2.0 target:self selector:@selector(refreshLockScreenIdleTimer) userInfo:nil repeats:YES];
+    self.lockScreenKeepAwakeTimer = timer;
+    [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+}
+
+- (void)stopLockScreenKeepAwake {
+    [self.lockScreenKeepAwakeTimer invalidate];
+    self.lockScreenKeepAwakeTimer = nil;
+}
+
 - (void)showCustomize {
     if (!self.overlay || self.customizePanel) return;
 
@@ -335,8 +364,8 @@
     self.customizePanel = editor;
     self.editorClockSize = 66;
     self.editorClockFontName = @"AvenirNext-UltraLight";
-    self.previousIdleTimerDisabled = [UIApplication sharedApplication].idleTimerDisabled;
-    [UIApplication sharedApplication].idleTimerDisabled = YES;
+    self.editorClockWeight = UIFontWeightThin;
+    [self startLockScreenKeepAwake];
 
     // Top navigation: Cancel / title / Done.
     UIButton *cancel = [self button:@"Cancel" frame:CGRectMake(14, 42, 76, 38) action:@selector(dismissCustomize)];
@@ -454,7 +483,8 @@
     [editor addSubview:preview];
 
     UIButton *wallpaper = [self button:@"Wallpaper" frame:CGRectMake(22, height-76, (width-58)/2, 42) action:@selector(showWallpaperNotice)];
-    UIButton *lockScreen = [self button:@"Lock Screen" frame:CGRectMake(36+(width-58)/2, height-76, (width-58)/2, 42) action:@selector(showWidgetNotice)];
+    UIButton *lockScreen = [self button:@"Lock Screen" frame:CGRectMake(36+(width-58)/2, height-76, (width-58)/2, 42) action:@selector(selectLockScreenMode:)];
+    self.lockScreenButton = lockScreen;
     wallpaper.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
     lockScreen.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18];
     [editor addSubview:wallpaper];
@@ -471,8 +501,8 @@
         self.editorOptionsPanel = nil;
         return;
     }
-    CGFloat width = CGRectGetWidth(self.overlay.bounds);
-    CGFloat height = CGRectGetHeight(self.overlay.bounds);
+    CGFloat width = CGRectGetWidth(self.customizePanel.bounds);
+    CGFloat height = CGRectGetHeight(self.customizePanel.bounds);
     UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(14, height-248, width-28, 158)];
     panel.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.98];
     panel.layer.cornerRadius = 22;
@@ -511,24 +541,25 @@
     [size addTarget:self action:@selector(changeClockSize:) forControlEvents:UIControlEventValueChanged];
     [panel addSubview:size];
 
-    [self.overlay addSubview:panel];
+    [self.customizePanel addSubview:panel];
 }
 
 - (void)selectClockFont:(UIButton *)sender {
-    NSArray *fontNames = @[@"AvenirNext-UltraLight", @"AvenirNext-Regular", @"AvenirNext-Bold"];
-    NSInteger index = MAX(0, MIN(sender.tag, (NSInteger)fontNames.count-1));
-    self.editorClockFontName = fontNames[index];
-    self.editorClockLabel.font = [UIFont fontWithName:self.editorClockFontName size:self.editorClockSize] ?: [UIFont systemFontOfSize:self.editorClockSize weight:UIFontWeightThin];
+    if (!self.editorClockLabel) return;
+    NSArray<NSNumber *> *weights = @[@(UIFontWeightThin), @(UIFontWeightRegular), @(UIFontWeightBold)];
+    NSInteger index = MAX(0, MIN(sender.tag, (NSInteger)weights.count-1));
+    self.editorClockWeight = weights[index].doubleValue;
+    self.editorClockLabel.font = [UIFont systemFontOfSize:self.editorClockSize weight:self.editorClockWeight];
 }
 
 - (void)selectClockColor:(UIButton *)sender {
     NSArray *colors = @[UIColor.whiteColor, [UIColor colorWithRed:0.35 green:0.72 blue:1 alpha:1], [UIColor colorWithRed:1 green:0.75 blue:0.35 alpha:1], [UIColor colorWithRed:1 green:0.42 blue:0.52 alpha:1], [UIColor colorWithRed:0.55 green:1 blue:0.72 alpha:1]];
-    self.editorClockLabel.textColor = colors[sender.tag];
+    if (self.editorClockLabel && sender.tag >= 0 && sender.tag < (NSInteger)colors.count) self.editorClockLabel.textColor = colors[sender.tag];
 }
 
 - (void)changeClockSize:(UISlider *)sender {
     self.editorClockSize = sender.value;
-    self.editorClockLabel.font = [UIFont fontWithName:(self.editorClockFontName ?: @"AvenirNext-UltraLight") size:self.editorClockSize] ?: [UIFont systemFontOfSize:self.editorClockSize weight:UIFontWeightThin];
+    if (self.editorClockLabel) self.editorClockLabel.font = [UIFont systemFontOfSize:self.editorClockSize weight:self.editorClockWeight];
 }
 
 - (void)showWidgetNotice {
@@ -539,7 +570,7 @@
     UILabel *notice = [[UILabel alloc] initWithFrame:CGRectMake(18, CGRectGetHeight(self.customizePanel.bounds)-126, CGRectGetWidth(self.customizePanel.bounds)-36, 38)];
     notice.tag = tag;
     notice.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
-    notice.text = @"تم اختيار شاشة القفل";
+    notice.text = @"إضافة الأدوات غير متاحة في هذه النسخة";
     notice.textAlignment = NSTextAlignmentCenter;
     notice.textColor = UIColor.whiteColor;
     notice.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.94];
@@ -547,11 +578,12 @@
     notice.clipsToBounds = YES;
     notice.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     [self.customizePanel addSubview:notice];
-    notice.alpha = 0;
-    [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 1; }];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (notice.superview) [UIView animateWithDuration:0.18 animations:^{ notice.alpha = 0; } completion:^(BOOL finished) { [notice removeFromSuperview]; }];
-    });
+}
+
+- (void)selectLockScreenMode:(UIButton *)sender {
+    if (!self.customizePanel || !sender) return;
+    [sender setTitle:@"Lock Screen ✓" forState:UIControlStateNormal];
+    sender.backgroundColor = [UIColor colorWithWhite:1 alpha:0.30];
 }
 
 - (void)showWallpaperNotice {
@@ -588,17 +620,18 @@
 }
 
 - (void)dismissCustomize {
-    [UIApplication sharedApplication].idleTimerDisabled = self.previousIdleTimerDisabled;
+    [self stopLockScreenKeepAwake];
     UIView *sheet = self.customizePanel;
     self.customizePanel = nil;
     self.editorPreview = nil;
     self.editorClockLabel = nil;
     self.editorOptionsPanel = nil;
+    self.lockScreenButton = nil;
     [UIView animateWithDuration:0.15 animations:^{ sheet.alpha = 0; } completion:^(BOOL finished) { [sheet removeFromSuperview]; }];
 }
 
 - (void)hideGallery {
-    [UIApplication sharedApplication].idleTimerDisabled = self.previousIdleTimerDisabled;
+    [self stopLockScreenKeepAwake];
     if (self.isPickingImage) return;
     self.customizePanel = nil;
     UIView *old = self.overlay;
