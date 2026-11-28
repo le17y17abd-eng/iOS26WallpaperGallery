@@ -209,18 +209,15 @@
 }
 
 - (void)addWallpaper {
-    if (self.isPickingImage || !self.overlay) return;
+    if (!self.overlay || self.isPickingImage) return;
 
-    // PHPicker is presented by the system in a separate process, avoiding
-    // the legacy UIImagePickerController crash when invoked from SpringBoard.
-    PHPickerConfiguration *configuration = [[PHPickerConfiguration alloc] init];
-    configuration.filter = PHPickerFilter.imagesFilter;
-    configuration.selectionLimit = 1;
-
-    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
-    picker.delegate = self;
-    self.isPickingImage = YES;
-    [self.host presentViewController:picker animated:YES completion:nil];
+    // Do not present PHPicker from SpringBoard: presenting PhotosUI directly
+    // from the CoverSheet host can crash/restart SpringBoard on some iOS 15 setups.
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Add Wallpaper"
+        message:@"اختيار الصور من داخل SpringBoard غير آمن حالياً وقد يسبب إعادة تشغيل الشاشة. أوقفنا فتح منتقي الصور مؤقتاً لحماية الجهاز."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self.host presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
