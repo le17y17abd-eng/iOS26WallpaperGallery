@@ -6,6 +6,7 @@
 @property (nonatomic, strong) UIView *overlay;
 @property (nonatomic, strong) UIView *previewCard;
 @property (nonatomic, strong) UILabel *pageLabel;
+@property (nonatomic, strong) UIView *customizePanel;
 @property (nonatomic) NSInteger page;
 - (instancetype)initWithHost:(UIViewController *)host;
 - (void)showGallery;
@@ -165,14 +166,51 @@
 }
 
 - (void)showCustomizeInfo {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"تخصيص الخلفية"
-        message:@"هذه نسخة تجريبية لواجهة المعرض فقط. لا تغيّر الخلفية الفعلية للهاتف حالياً."
-        preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"حسناً" style:UIAlertActionStyleDefault handler:nil]];
-    [self.host presentViewController:alert animated:YES completion:nil];
+    if (!self.overlay || self.customizePanel) return;
+
+    UIView *sheet = [[UIView alloc] initWithFrame:CGRectMake(24, 0, self.overlay.bounds.size.width - 48, 190)];
+    sheet.center = CGPointMake(CGRectGetMidX(self.overlay.bounds), CGRectGetMidY(self.overlay.bounds));
+    sheet.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    sheet.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.98];
+    sheet.layer.cornerRadius = 24;
+    sheet.layer.borderWidth = 1;
+    sheet.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(16, 22, sheet.bounds.size.width - 32, 30)];
+    title.text = @"تخصيص الخلفية";
+    title.textAlignment = NSTextAlignmentCenter;
+    title.textColor = UIColor.whiteColor;
+    title.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    [sheet addSubview:title];
+
+    UILabel *message = [[UILabel alloc] initWithFrame:CGRectMake(18, 62, sheet.bounds.size.width - 36, 58)];
+    message.text = @"هذه نسخة تجريبية. خيارات تغيير الخلفية الفعلية ستتوفر لاحقاً.";
+    message.textAlignment = NSTextAlignmentCenter;
+    message.numberOfLines = 2;
+    message.textColor = [UIColor colorWithWhite:1 alpha:0.78];
+    message.font = [UIFont systemFontOfSize:14];
+    [sheet addSubview:message];
+
+    UIButton *done = [self button:@"حسناً" frame:CGRectMake(18, 132, sheet.bounds.size.width - 36, 42) action:@selector(dismissCustomizeInfo)];
+    done.backgroundColor = [UIColor colorWithWhite:1 alpha:0.20];
+    [sheet addSubview:done];
+
+    self.customizePanel = sheet;
+    [self.overlay addSubview:sheet];
+    sheet.alpha = 0;
+    [UIView animateWithDuration:0.18 animations:^{ sheet.alpha = 1; }];
+}
+
+- (void)dismissCustomizeInfo {
+    UIView *sheet = self.customizePanel;
+    if (!sheet) return;
+    self.customizePanel = nil;
+    [UIView animateWithDuration:0.15 animations:^{ sheet.alpha = 0; }
+                     completion:^(BOOL finished) { [sheet removeFromSuperview]; }];
 }
 
 - (void)hideGallery {
+    self.customizePanel = nil;
     UIView *old = self.overlay;
     if (!old) return;
     self.overlay = nil;
