@@ -363,7 +363,6 @@
     editor.backgroundColor = [UIColor colorWithWhite:0.025 alpha:0.99];
     self.customizePanel = editor;
     self.editorClockSize = 66;
-    self.editorClockFontName = @"AvenirNext-UltraLight";
     self.editorClockWeight = UIFontWeightThin;
     [self startLockScreenKeepAwake];
 
