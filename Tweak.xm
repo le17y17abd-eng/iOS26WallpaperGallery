@@ -1,7 +1,8 @@
 #import <UIKit/UIKit.h>
+#import <PhotosUI/PhotosUI.h>
 #import <objc/runtime.h>
 
-@interface WPGalleryController : NSObject <UIScrollViewDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@interface WPGalleryController : NSObject <UIScrollViewDelegate, PHPickerViewControllerDelegate>
 @property (nonatomic, weak) UIViewController *host;
 @property (nonatomic, strong) UIView *overlay;
 @property (nonatomic, strong) UIScrollView *carousel;
@@ -148,12 +149,12 @@
     [panel addSubview:dots];
 
     CGFloat bottomY = screenH - 62;
-    UIButton *customize = [self button:@"Customize" frame:CGRectMake(24, bottomY, 145, 42) action:@selector(showCustomize)];
+    UIButton *customize = [self button:@"Customize" frame:CGRectMake((screenW-145)/2, bottomY, 145, 42) action:@selector(showCustomize)];
     customize.layer.cornerRadius = 21;
     customize.backgroundColor = [UIColor colorWithWhite:1 alpha:0.20];
     [panel addSubview:customize];
 
-    UIButton *add = [self button:@"＋" frame:CGRectMake(181, bottomY, 46, 42) action:@selector(addWallpaper)];
+    UIButton *add = [self button:@"＋" frame:CGRectMake(screenW-24-46, bottomY, 46, 42) action:@selector(addWallpaper)];
     add.titleLabel.font = [UIFont systemFontOfSize:26 weight:UIFontWeightLight];
     add.layer.cornerRadius = 21;
     add.backgroundColor = [UIColor colorWithWhite:1 alpha:0.20];
@@ -204,28 +205,36 @@
 }
 
 - (void)addWallpaper {
-    if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypePhotoLibrary]) return;
-    UIImagePickerController *picker = [[UIImagePickerController alloc] init];
-    picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
+    if (self.isPickingImage || !self.overlay) return;
+
+    // PHPicker is presented by the system in a separate process, avoiding
+    // the legacy UIImagePickerController crash when invoked from SpringBoard.
+    PHPickerConfiguration *configuration = [[PHPickerConfiguration alloc] init];
+    configuration.filter = PHPickerFilter.imagesFilter;
+    configuration.selectionLimit = 1;
+
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
     picker.delegate = self;
     self.isPickingImage = YES;
     [self.host presentViewController:picker animated:YES completion:nil];
 }
 
-- (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey,id> *)info {
-    UIImage *image = info[UIImagePickerControllerOriginalImage];
-    [picker dismissViewControllerAnimated:YES completion:^{
-        self.isPickingImage = NO;
-        if (image) {
-            [self.customImages addObject:image];
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:^{ self.isPickingImage = NO; }];
+
+    if (results.count == 0) return;
+    NSItemProvider *provider = results.firstObject.itemProvider;
+    if (![provider canLoadObjectOfClass:UIImage.class]) return;
+
+    [provider loadObjectOfClass:UIImage.class completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
+        if (![object isKindOfClass:UIImage.class] || error) return;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self.overlay) return;
+            [self.customImages addObject:(UIImage *)object];
             self.page = [self numberOfWallpapers]-1;
             [self rebuildCarousel];
-        }
+        });
     }];
-}
-
-- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
-    [picker dismissViewControllerAnimated:YES completion:^{ self.isPickingImage = NO; }];
 }
 
 - (void)rebuildCarousel {
